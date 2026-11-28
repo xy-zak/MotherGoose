@@ -321,6 +321,7 @@ body { display: flex; flex-direction: column; min-height: 100dvh; }
 /* "add": a template or a file. */
 .add-choice { gap: 8px; }
 .add-choice .mg-opt { min-height: 60px; padding: 10px 12px; }
+a.mg-opt { text-decoration: none; }
 .add-choice .mg-opt > .mg-i { width: 22px; height: 22px; flex: none; color: var(--accent); }
 .add-choice .txt { display: grid; gap: 2px; }
 

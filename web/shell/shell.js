@@ -489,7 +489,7 @@ function detailsOverlay() {
     rows.push(
       ['file', esc(f.name)],
       ['type', f.kind === 'html' ? 'HTML page: entries are saved and synced' : f.kind === 'md' ? 'Markdown page: ticked boxes are saved and synced'
-        : f.kind === 'pdf' ? 'PDF: form fields are saved and synced' : KIND_NAME[f.kind]],
+        : f.kind === 'pdf' ? 'PDF: form fields are saved and synced' : f.kind === 'book' ? 'Book: notes and favourites are saved and synced' : KIND_NAME[f.kind]],
       ['size', size(f.size)],
       ['changed', esc(when(f.modified)) + ' <span class="mg-muted">(' + esc(agoText(f.modified)) + ')</span>'],
       ['sync', f.kind === 'image' ? '<span class="mg-muted">nothing to sync</span>' : !S.shown ? '<span class="mg-muted">nothing open</span>'

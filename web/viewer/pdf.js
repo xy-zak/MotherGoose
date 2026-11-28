@@ -50,7 +50,14 @@ function fail(msg) {
 // Only pages served by this MotherGoose: never another site.
 const allowed = /^\/s\/[^?#]+$/.test(src);
 if (!allowed) fail('This viewer only opens PDFs from this MotherGoose server.');
-const fileName = (() => { try { return decodeURIComponent(src.split('/').pop()); } catch (e) { return src.split('/').pop(); } })();
+// A book's original PDF (/s/…/<book>.duck/source.pdf, for "original page")
+// is read-only: no fields, nothing saved, no /ws/file.
+const inBook = /\.duck\//i.test(src);
+const fileName = (() => {
+  const name = inBook ? src.split('/').slice(-2)[0] : src.split('/').pop();
+  try { return decodeURIComponent(name); } catch (e) { return name; }
+})();
+const startPage = parseInt((location.hash.match(/page=(\d+)/) || [])[1], 10) || 1;
 $('name').textContent = fileName;
 const standalone = window.top === window;
 if (standalone) document.body.classList.add('standalone'); // the shell's tab already names it
@@ -59,7 +66,7 @@ document.title = fileName + ' · MotherGoose';
 // Session, scope and file for /ws/file come from src: /s/<session>/<scope>/<file>.
 const cfg = (() => {
   const parts = src.slice(3).split('/');
-  if (!allowed || parts.length !== 3) return null;
+  if (!allowed || inBook || parts.length !== 3) return null;
   try {
     return { session: decodeURIComponent(parts[0]), scope: decodeURIComponent(parts[1]), file: decodeURIComponent(parts[2]) };
   } catch (e) { return null; }
@@ -673,7 +680,7 @@ async function main() {
 
   const [objs, hasJS, meta] = await Promise.all([doc.getFieldObjects(), doc.hasJSActions(), doc.getMetadata().catch(() => null)]);
   storage = doc.annotationStorage;
-  indexFields(objs);
+  if (!inBook) indexFields(objs);
   jsMode = hasJS && fields.size > 0;
   for (const f of fields.values()) known[f.key] = read(f);
   if (fields.size) {
@@ -746,7 +753,7 @@ async function main() {
     eventBus,
     linkService,
     scriptingManager: scripting,
-    annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS,
+    annotationMode: inBook ? pdfjsLib.AnnotationMode.ENABLE : pdfjsLib.AnnotationMode.ENABLE_FORMS,
     annotationEditorMode: pdfjsLib.AnnotationEditorType.DISABLE,
     textLayerMode: 1,                // the text layer: search highlights, and text can be selected
     findController,
@@ -757,7 +764,11 @@ async function main() {
   linkService.setViewer(viewer);
   scripting.setViewer(viewer);
 
-  eventBus.on('pagesinit', () => { applyZoom(); pagesEl.scrollTop = 0; }); // keep the top margin in view
+  eventBus.on('pagesinit', () => {
+    applyZoom();
+    if (startPage > 1) go(startPage);
+    else pagesEl.scrollTop = 0; // keep the top margin in view
+  });
   eventBus.on('pagechanging', ({ pageNumber }) => {
     if (document.activeElement !== $('page')) $('page').value = pageNumber;
   });

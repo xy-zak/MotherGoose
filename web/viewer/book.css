@@ -1,0 +1,66 @@
+/* The book reader's own pieces (the book's content is in /_mg/book.css; the
+   toolbar, search bar and contents panel are the viewers' own, viewer.css). */
+.bookv .pages { background: var(--bg); padding: 0 0 64px; }
+.bookv .book { min-height: 50%; }
+.book > div:first-child > section > :first-child { margin-top: 0; }   /* the favourites: one block per starred section */
+
+/* Beside each heading: the star and the "⋯" menu. */
+.book .bk-acts { float: right; display: inline-flex; gap: 2px; margin: -2px 0 0 8px; font-size: var(--fs-body); font-weight: 400; }
+.book .bk-acts .mg-btn { color: var(--muted); }
+.bk-star[aria-pressed="true"] { color: var(--warn-ink) !important; }
+.bk-star[aria-pressed="true"] .mg-i, .voutline .mg-i.fav, #favBtn.has .mg-i { fill: currentColor; }
+.voutline .mg-i.fav { color: var(--warn-ink); margin-right: 5px; }
+
+/* A block with a note: a bar in the margin, and the note under it. */
+.book .has-note { position: relative; }
+.book .has-note::before { content: ""; position: absolute; left: -9px; top: 2px; bottom: 2px; width: 3px; background: var(--accent); }
+.book .bk-note {
+  display: flex; gap: 8px; align-items: flex-start; width: 100%; margin: -.4em 0 1em; padding: 6px 10px;
+  font: inherit; font-size: var(--fs-small); text-align: left; white-space: pre-wrap; color: var(--text); cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg)); border: 0; border-left: 3px solid var(--accent);
+}
+.book .bk-note:hover { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+.book .bk-note .mg-i { color: var(--accent); margin-top: 2px; }
+.bk-noteadd { position: fixed; z-index: var(--z-viewer-tools); box-shadow: 0 0 0 1px var(--accent); }
+
+/* Search results, and a block reached from one (or from a note), flashed. */
+.bk-results {
+  position: fixed; z-index: var(--z-viewer-panel);
+  top: calc(max(10px, env(safe-area-inset-top)) + var(--btn-h-small) + 12px); right: max(10px, env(safe-area-inset-right));
+  width: min(440px, calc(100vw - 20px)); max-height: min(60vh, 560px); overflow: auto;
+  background: var(--bg); border: 1px solid var(--line-strong); font-size: var(--fs-body);
+}
+.bk-results[hidden] { display: none; }
+.bk-hit {
+  display: grid; gap: 2px; width: 100%; padding: 6px 10px; text-align: left;
+  font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.bk-hit:hover, .bk-hit:focus-visible, .bk-hit[aria-current] { background: var(--surface); outline: none; }
+.bk-hit .where, .bk-notes .where { font-size: var(--fs-small); font-weight: 700; color: var(--accent); }
+.bk-hit .snip { font-size: var(--fs-small); color: var(--muted); }
+.bk-hit mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+@keyframes bk-flash { from { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+.book .bk-flash { animation: bk-flash 2s ease-out; }
+:root[data-anim="off"] .book .bk-flash { animation: none; outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Contents: chapters, and the open chapter's sections under it. */
+.voutline .item.lv2, .voutline .item.lv3, .voutline .item.lv4 { font-size: var(--fs-small); }
+.voutline .item[aria-current="true"] { color: var(--accent); font-weight: 700; }
+.bk-notes { padding: 0; }
+.bk-notes .item { display: grid; gap: 2px; -webkit-line-clamp: unset; }
+.bk-notes .txt { white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.bk-empty { padding: 12px; color: var(--muted); }
+.bk-p { margin-left: calc(var(--check) + 17px); }
+.bk-p:has(input:disabled) { opacity: .5; }
+
+/* The end of a chapter: the next one (and the one before). */
+.bk-chapnav { display: flex; justify-content: space-between; gap: 8px; margin-top: 2em; }
+.bk-chapnav .mg-btn { max-width: 48%; }
+.bk-chapnav .mg-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 560px) {
+  /* The whole width, so the buttons fit on one line (they wrap if text was asked for). */
+  .vtools.bk { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); transform: none; flex-wrap: wrap; justify-content: space-around; }
+  .vtools.bk .vsep { display: none; }
+  .standalone .vtools.bk .vname { display: none; }
+}

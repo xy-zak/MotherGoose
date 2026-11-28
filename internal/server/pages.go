@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 
+	"mothergoose/internal/book"
 	"mothergoose/internal/pages"
 	"mothergoose/internal/store"
 	"mothergoose/web"
@@ -272,6 +273,31 @@ func (s *Server) serveRaw(w http.ResponseWriter, r *http.Request, id string, sc 
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename*=UTF-8''%s`, url.PathEscape(name)))
 	http.ServeContent(w, r, name, fi.ModTime(), f)
+}
+
+// serveBookPart sends one part of a book: book.html, a picture, or the
+// original PDF (with Range requests, so one page of a big PDF comes quickly).
+// The parts are the same for everyone, so only whether this device may see
+// the book is checked: a player's notes come over /ws/file.
+func (s *Server) serveBookPart(w http.ResponseWriter, r *http.Request) {
+	id, name, part := r.PathValue("session"), r.PathValue("file"), r.PathValue("part")
+	sc, ok := s.gameParams(w, r, id, r.PathValue("scope"), name)
+	if !ok {
+		return
+	}
+	bp, err := s.store.OpenBookPart(id, sc, name, part)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	defer bp.Close()
+	w.Header().Set("Content-Type", book.ContentType(part))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-cache")
+	// Never run as a page of its own: the reader fetches book.html and
+	// cleans it before drawing it.
+	w.Header().Set("Content-Security-Policy", "sandbox; frame-ancestors 'self'")
+	http.ServeContent(w, r, part, bp.Modified, bp)
 }
 
 // pageScript is the script added to every HTML page: sync.js (the connection,

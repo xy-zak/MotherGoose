@@ -42,6 +42,9 @@ ICONS = {
     # showing Join Info to the table
     "point": "cursor-pointer", "pages": "multiple-pages", "up": "arrow-up", "down": "arrow-down",
     "present": "presentation",
+    # books (Duckling): the kind, Duckling itself (hatching from an egg),
+    # favourites and notes
+    "kind-book": "open-book", "duckling": "cracked-egg", "star": "star", "note": "message-text",
 }
 
 def main(pkg: Path) -> None:

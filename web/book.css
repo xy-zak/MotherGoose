@@ -1,0 +1,79 @@
+/* Books (.duck): how a book's content looks, under a .book root. Shared by
+ * the reader, Duckling's preview and exported sections (inlined there, with
+ * tokens.css). Colours, font and sizes are MotherGoose's tokens, with
+ * Catppuccin Latte as the fallback. Nothing loaded from files here (fonts,
+ * pictures): an export must stay one self-contained file. */
+
+.book {
+  max-width: 74ch; margin: 0 auto; padding: 20px 18px 48px;
+  font: 400 var(--fs-body, 13px)/1.6 var(--font, ui-monospace, Menlo, Consolas, monospace);
+  letter-spacing: var(--track, 0);
+  color: var(--text, #4c4f69);
+  overflow-wrap: break-word; hyphens: auto;
+}
+body.book-page { margin: 0; background: var(--bg, #eff1f5); color: var(--text, #4c4f69); -webkit-text-size-adjust: 100%; }
+
+.book section { position: relative; }
+.book h1, .book h2, .book h3, .book h4, .book h5, .book h6 { line-height: 1.3; margin: 1.6em 0 .5em; font-weight: 700; }
+.book > section:first-child > :first-child { margin-top: 0; }
+.book h1 { font-size: 1.6em; padding-bottom: .3em; border-bottom: 1px solid var(--line, #bcc0cc); color: var(--accent, #8839ef); }
+.book h2 { font-size: 1.3em; padding-bottom: .2em; border-bottom: 1px dashed var(--line, #bcc0cc); }
+.book h3 { font-size: 1.1em; }
+.book h4, .book h5, .book h6 { font-size: 1em; }
+.book p, .book ul, .book ol, .book dl, .book table, .book blockquote { margin: 0 0 1em; }
+.book ul, .book ol { padding-left: 1.6em; }
+.book li + li { margin-top: .2em; }
+.book a[href] { color: var(--accent, #8839ef); text-underline-offset: 3px; }
+.book .sc { font-variant: small-caps; }
+.book hr { border: 0; border-top: 1px dashed var(--line, #bcc0cc); margin: 2em 0; }
+.book blockquote { margin-left: 0; padding: .4em 1em; border-left: 3px solid var(--accent, #8839ef); }
+
+/* Boxes: sidebars and call-outs from the printed page. */
+.book aside.box {
+  margin: 0 0 1em; padding: .7em 1em;
+  border: 1px solid var(--line-strong, #acb0be);
+  background: color-mix(in srgb, var(--accent, #8839ef) 6%, var(--bg, #eff1f5));
+}
+.book aside.box > :last-child { margin-bottom: 0; }
+
+/* Margin notes: beside the text on wide screens, in it on narrow ones. */
+.book:has(aside.margin) { max-width: calc(74ch + 17em); padding-right: calc(18px + 17em); }
+.book aside.margin {
+  float: right; clear: right; width: 15em; margin: 0 -17em .5em 0;
+  padding-left: .8em; border-left: 2px solid var(--line, #bcc0cc);
+  font-size: var(--fs-small, 11.5px); color: var(--muted, #5c5f77);
+}
+.book aside.margin > :last-child { margin-bottom: 0; }
+
+/* Pictures. width and height on <img> keep the space while it loads. */
+.book figure { margin: 0 0 1em; }
+.book img { max-width: 100%; height: auto; }
+.book figcaption { margin-top: .3em; font-size: var(--fs-small, 11.5px); color: var(--muted, #5c5f77); font-style: italic; }
+/* A picture page: the whole printed page, as printed. */
+.book figure.page { text-align: center; }
+.book figure.page img { background: #fff; box-shadow: 0 0 0 1px var(--line, #bcc0cc); }
+
+/* Tables scroll sideways on narrow screens rather than squeezing. */
+.book table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.book th, .book td { padding: 4px 8px; border: 1px solid var(--line, #bcc0cc); text-align: left; vertical-align: top; }
+.book th { background: var(--surface, #ccd0da); }
+.book caption { text-align: left; font-weight: 700; padding-bottom: .3em; }
+
+/* Content added from another PDF: a line and the word, not colour alone. */
+.book section.added { padding-left: .9em; border-left: 3px solid var(--info, #1e66f5); }
+.book section.added::before {
+  content: "added"; display: inline-block; margin-bottom: .3em; padding: 0 .4em;
+  font-size: var(--fs-small, 11.5px); text-transform: uppercase; letter-spacing: .06em;
+  color: var(--info, #1e66f5); border: 1px solid currentColor;
+}
+
+.book mark { background: color-mix(in srgb, var(--accent, #8839ef) 30%, transparent); color: inherit; }
+
+@media (max-width: 900px) {
+  .book:has(aside.margin) { max-width: 74ch; padding-right: 18px; }
+  .book aside.margin { float: none; width: auto; margin: 0 0 1em; }
+}
+@media (max-width: 560px) {
+  .book { padding: 14px 12px 40px; }
+  .book:has(aside.margin) { padding-right: 12px; }
+}

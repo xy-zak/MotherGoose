@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book · MotherGoose</title>
+<link rel="stylesheet" href="/_mg/theme.css">
+<link rel="stylesheet" href="/_mg/viewer/viewer.css">
+<link rel="stylesheet" href="/_mg/book.css">
+<link rel="stylesheet" href="/_mg/viewer/book.css">
+<script src="/_mg/prefs.js"></script>
+<script src="/_mg/tips.js" defer></script>
+</head>
+<body class="viewer bookv">
+  <div id="pages" class="pages" role="main" tabindex="0" aria-label="Book">
+    <article id="book" class="book"></article>
+    <nav id="chapNav" class="bk-chapnav" aria-label="Chapters" hidden></nav>
+  </div>
+  <!-- Floating, like the PDF viewer's, so the player shell keeps its two slim bars at the top. -->
+  <div class="vtools compact bk" role="toolbar" aria-label="Book controls">
+    <span class="vname"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#kind-book"></use></svg><span id="name"></span></span>
+    <span class="vsync" id="sync" hidden></span>
+    <button class="mg-btn quiet small" id="prev" type="button" title="Previous chapter (p)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#prev"></use></svg><span class="lbl">previous</span></button>
+    <button class="mg-btn quiet small" id="next" type="button" title="Next chapter (n)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#next"></use></svg><span class="lbl">next</span></button>
+    <span class="vsep"></span>
+    <button class="mg-btn quiet small" id="outlineBtn" type="button" aria-pressed="false" title="Contents (o)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#outline"></use></svg><span class="lbl">contents</span></button>
+    <button class="mg-btn quiet small" id="findBtn" type="button" title="Search this book (/ or Ctrl+F)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#search"></use></svg><span class="lbl">search</span></button>
+    <button class="mg-btn quiet small" id="favBtn" type="button" aria-pressed="false" title="Favourites: only the starred sections (f)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#star"></use></svg><span class="lbl">favourites</span></button>
+    <button class="mg-btn quiet small" id="notesBtn" type="button" aria-pressed="false" title="Every note in this book"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#note"></use></svg><span class="lbl">notes</span></button>
+    <span class="vsep"></span>
+    <button class="mg-btn quiet small" id="exportBtn" type="button" aria-haspopup="menu" title="Export this chapter or the favourites"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#export"></use></svg><span class="lbl">export</span></button>
+  </div>
+  <form id="find" class="vfind" role="search" hidden>
+    <svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#search"></use></svg>
+    <input class="mg-input" id="findInput" type="search" placeholder="search this book" aria-label="Search this book" autocomplete="off" enterkeyhint="search">
+    <span class="vcount mg-muted" id="findCount" aria-live="polite"></span>
+    <button class="mg-btn quiet small" id="findClose" type="button" title="Close (esc)" aria-label="Close search"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#close"></use></svg></button>
+  </form>
+  <div id="results" class="bk-results" role="list" aria-label="Search results" hidden></div>
+  <div id="outlineBack" class="voutline-back" hidden></div>
+  <nav id="outline" class="voutline" hidden aria-labelledby="panelTitle">
+    <div class="voutline-head"><span><svg class="mg-i" aria-hidden="true"><use id="panelIcon" href="/_mg/icons.svg#outline"></use></svg><span id="panelTitle">Contents</span></span><button class="mg-btn quiet small" id="outlineClose" type="button" aria-label="Close" title="Close (esc)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#close"></use></svg></button></div>
+    <div id="outlineList"></div>
+  </nav>
+  <button id="noteAdd" class="mg-btn small bk-noteadd" type="button" hidden title="Add a note to this"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#note"></use></svg><span class="lbl">note</span></button>
+  <p id="error" class="verror" hidden></p>
+  <script src="/_mg/sync.js"></script>
+  <script type="module" src="/_mg/viewer/book.js"></script>
+</body>
+</html>

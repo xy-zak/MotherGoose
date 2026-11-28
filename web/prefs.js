@@ -181,7 +181,7 @@
   // Opened from the other dashboard a moment ago (in this tab or a new one):
   // this screen switches on. Only the dashboards themselves, not their frames.
   function arrive() {
-    var here = location.pathname === '/' ? 'players' : /^\/admin(\/|$)/.test(location.pathname) ? 'referee' : '';
+    var here = location.pathname === '/' ? 'players' : /^\/admin(\/|$)/.test(location.pathname) ? 'referee' : /^\/duckling(\/|$)/.test(location.pathname) ? 'duckling' : '';
     if (!here || window.top !== window) return;
     var note = null;
     try { note = JSON.parse(localStorage.getItem('mg-switch') || 'null'); } catch (e) {}

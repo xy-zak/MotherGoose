@@ -2,7 +2,7 @@
 // "motion"). How much plays is the device's Display setting: data-anim on
 // <html> is "full", "reduced" or "off" (see prefs.js).
 //
-//   switchLinks()  links marked data-switch="players" or "referee" lead to the
+//   switchLinks()  links marked data-switch="players", "referee" or "duckling" lead to the
 //                  other dashboard: this screen switches off like an old CRT
 //                  (line, dot, static), and prefs.js on the next page switches
 //                  it back on. A link opening a new tab only leaves the note.

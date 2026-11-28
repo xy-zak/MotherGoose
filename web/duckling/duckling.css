@@ -1,0 +1,113 @@
+/* Duckling's own layout. Everything shared is in /_mg/theme.css, and the
+   book's typography (the preview) in /_mg/book.css. */
+
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; height: 100dvh; }
+.top { position: sticky; top: 0; z-index: var(--z-head); }
+.mg-head .where.duck { color: var(--warn-ink); }
+
+/* The steps: a numbered row under the header; the next one is a button at its end. */
+.dk-steps {
+  display: flex; align-items: stretch; flex: none; height: var(--tab-h);
+  background: var(--bar); border-bottom: 1px solid var(--line);
+  overflow-x: auto; scrollbar-width: none; white-space: nowrap;
+}
+.dk-step {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
+  border: 0; border-right: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer;
+}
+.dk-step .n { font-weight: 700; }
+.dk-step:hover:not(:disabled) { background: var(--surface); color: var(--text); }
+/* The current step: bold and underlined in the accent, not only coloured. */
+.dk-step[aria-current="step"] { color: var(--text); font-weight: 700; background: var(--bg); box-shadow: inset 0 -3px 0 var(--accent); }
+.dk-step:disabled { opacity: .45; cursor: default; }
+.dk-next { margin: auto 8px auto auto; flex: none; }
+
+#view { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: grid; align-content: start; }
+.dk-narrow { width: min(640px, 100%); justify-self: center; display: grid; gap: 12px; }
+.dk-narrow .mg-panel { display: grid; gap: 12px; }
+.dk-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.dk-empty { padding: 12px; }
+
+/* Open: one big target for a dropped or chosen PDF. */
+.dk-drop {
+  display: grid; justify-items: center; gap: 8px; width: 100%; min-height: 180px; align-content: center;
+  padding: 16px; border: 2px dashed var(--line-strong); background: var(--deep); color: var(--text); cursor: pointer; text-align: center;
+}
+.dk-drop:hover, #view.drag .dk-drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--deep)); }
+.dk-drop .mg-i.lg { width: 28px; height: 28px; color: var(--accent); }
+
+/* Read */
+.dk-file { display: flex; align-items: center; gap: 6px; font-weight: 700; overflow-wrap: anywhere; }
+#readBar { width: 100%; height: 14px; accent-color: var(--accent); }
+
+/* Styles and contents: panels side by side, each scrolling on its own. */
+.dk-review { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.3fr); gap: 12px; height: 100%; min-height: 0; }
+.dk-review.contents { grid-template-columns: minmax(240px, .8fr) minmax(0, 1fr) minmax(0, 1fr); }
+#view[data-step="styles"], #view[data-step="contents"] { align-content: stretch; }
+.dk-review > .mg-panel { display: flex; flex-direction: column; gap: 8px; min-height: 0; margin-top: 8px; }
+.dk-scroll { flex: 1; min-height: 0; overflow: auto; }
+.dk-chapter { max-width: 22ch; height: 20px; padding: 0 4px; font-size: var(--fs-small); }
+#previewBox:focus-visible { outline-offset: -2px; }
+
+.dk-styles { width: 100%; border-collapse: collapse; }
+.dk-styles th {
+  position: sticky; top: 0; z-index: var(--z-sticky); background: var(--panel-bg);
+  padding: 4px 6px; text-align: left; font-size: var(--fs-small); color: var(--muted);
+}
+.dk-styles td { padding: 6px; border-top: 1px solid var(--line); vertical-align: top; }
+.dk-styles .num { text-align: right; white-space: nowrap; color: var(--muted); font-size: var(--fs-small); }
+.dk-styles .smp { max-width: 0; width: 60%; }
+.dk-styles select { width: 100%; min-width: 13ch; }
+.dk-sample {
+  display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text);
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; line-height: 1.3;
+}
+.dk-sample:hover { text-decoration: underline; }
+.dk-styles .smp .mg-small { display: block; overflow-wrap: anywhere; }
+
+/* Contents: the tree of sections. */
+.dk-tools { display: flex; flex-wrap: wrap; gap: 2px; }
+.dk-tree, .dk-tree ul { list-style: none; margin: 0; padding: 0; }
+.dk-tree ul { margin-left: 10px; padding-left: 8px; border-left: 1px dashed var(--line); }
+.dk-sec {
+  display: grid; width: 100%; min-height: var(--btn-h); padding: 3px 8px;
+  border: 0; background: none; color: var(--text); text-align: left; cursor: pointer;
+}
+.dk-sec:hover { background: var(--surface); }
+.dk-sec .tt { overflow-wrap: anywhere; }
+.dk-sec[data-level="1"] .tt { font-weight: 700; }
+.dk-sec .lv { font-size: var(--fs-small); color: var(--muted); }
+.dk-sec[aria-current="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); box-shadow: inset 0 0 0 2px var(--accent); }
+
+.dk-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dk-pageno { white-space: nowrap; font-size: var(--fs-small); }
+.dk-mode { display: inline-flex; margin-left: auto; }
+.dk-mode .mg-btn + .mg-btn { border-left: 0; }
+.dk-mode .mg-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); border-color: var(--accent); font-weight: 700; }
+.dk-canvas { background: var(--deep); }
+#orig { display: block; width: 100%; height: auto; }
+
+/* Save */
+.dk-form { display: grid; gap: 12px; }
+.dk-form select { width: 100%; }
+.dk-lang { width: 12ch; }
+.dk-form .mg-choice b { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Medium: the list on top, the pages beside each other below it. */
+@media (max-width: 900px) {
+  .dk-review, .dk-review.contents { grid-template-columns: repeat(2, minmax(0, 1fr)); height: auto; }
+  .dk-review > .mg-panel { height: 80vh; }
+  .dk-review > .dk-side { grid-column: 1 / -1; height: 45vh; }
+  .dk-review:not(.contents) > .dk-prev { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  #view { padding: 8px; }
+  .dk-review, .dk-review.contents { grid-template-columns: minmax(0, 1fr); }
+  /* Each style on two rows: the sample, then how much it's used beside its role. */
+  .dk-styles thead { display: none; }
+  .dk-styles tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-top: 1px solid var(--line); }
+  .dk-styles td { border: 0; }
+  .dk-styles .smp { grid-column: 1 / -1; width: auto; max-width: none; padding-bottom: 0; }
+  .dk-styles .num { text-align: left; }
+}

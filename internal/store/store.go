@@ -55,6 +55,7 @@ const (
 	KindPDF   Kind = "pdf"   // shown in the bundled PDF viewer
 	KindImage Kind = "image" // a PNG or JPEG
 	KindMD    Kind = "md"    // Markdown, shown as a page; task-list boxes are saved and synced
+	KindBook  Kind = "book"  // a .duck made from a PDF; notes and favourites are saved and synced
 )
 
 // Session is the metadata stored in session.json.

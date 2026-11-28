@@ -206,7 +206,9 @@ func (s *Store) SetPageMeta(id string, sc Scope, name string, pm PageMeta) (Page
 
 // CanBePerPlayer says whether a page may have a copy per player: only
 // players' pages that keep entries. Referee pages are never shown to players.
-func CanBePerPlayer(sc Scope, k Kind) bool { return sc == Shared && (k == KindHTML || k == KindPDF) }
+func CanBePerPlayer(sc Scope, k Kind) bool {
+	return sc == Shared && (k == KindHTML || k == KindPDF || k == KindBook)
+}
 
 // UpdatePageMeta changes a page's details: whatever the update sets, leaving
 // the rest. It reports which switches changed. Entries for pages that no
@@ -242,7 +244,7 @@ func (s *Store) UpdatePageMeta(id string, sc Scope, name string, up PageUpdate) 
 		if kindOrEmpty(name) == KindMD {
 			what = "Markdown pages"
 		}
-		return PageMeta{}, ch, fmt.Errorf("%w: only players' HTML pages and PDFs can have a copy per player, not %s", ErrInvalid, what)
+		return PageMeta{}, ch, fmt.Errorf("%w: only players' HTML pages, PDFs and books can have a copy per player, not %s", ErrInvalid, what)
 	}
 	if up.Audience != nil && *up.Audience != AudienceAll && *up.Audience != AudienceOnly {
 		return PageMeta{}, ch, fmt.Errorf("%w: who sees a page is %q (everyone) or %q", ErrInvalid, AudienceAll, AudienceOnly)

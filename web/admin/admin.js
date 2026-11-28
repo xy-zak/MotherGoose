@@ -206,7 +206,7 @@ function column(s, scope, filter) {
       '<button class="mg-btn small ' + sc.cls + '" data-act="pick" data-scope="' + scope + '" title="Add a template or a file for the ' + sc.label + (scope === 'shared' ? ' (u)' : '') + '">' + withIcon('add', 'add') + '</button></span></div>' +
     '<div class="files">' + (files.length ? files.map((f) => fileRow(s, f, filter)).join('') : '<p class="none">No pages yet: use add for a template or a file, or drop files here.</p>') +
       (files.length && !shown ? '<p class="none filtered">No pages here have ' + (filter.length > 1 ? 'all those tags' : 'that tag') + '.</p>' : '') + '</div>' +
-    '<div class="drop">' + ic('upload') + ' drop <b>.html .md .pdf .png .jpg</b> here' + (scope === 'gm' ? ': only this computer sees them' : ': every player sees them') +
+    '<div class="drop">' + ic('upload') + ' drop <b>.html .md .pdf .png .jpg .duck</b> here' + (scope === 'gm' ? ': only this computer sees them' : ': every player sees them') +
       (files.length ? '<br><span class="mg-muted">drag pages to reorder them, or onto the other column</span>' : '') + '</div>' +
     '</section>';
 }
@@ -381,7 +381,9 @@ async function addChooser(scope) {
     title: 'Add a page for the ' + SCOPE[scope].label, icon: 'add',
     body: '<div class="mg-opts add-choice">' +
       opt('template', 'template', 'template', 'a ready-made page: character sheet, notes, tracker, turn order, clocks, party loot or a handout') +
-      opt('file', 'upload', 'file', 'from this computer: .html, .md, .pdf, .png or .jpg. You can also drop files on the column.') + '</div>',
+      opt('file', 'upload', 'file', 'from this computer: .html, .md, .pdf, .png, .jpg or a book (.duck). You can also drop files on the column.') +
+      '<a class="mg-opt add-opt" href="/duckling?session=' + enc(A.current.id) + '" data-switch="duckling">' + ic('kind-book') +
+        '<span class="txt"><span class="name">book from a PDF</span><span class="hint">turn a PDF rulebook into a book you can read, search and share, in Duckling</span></span></a>' + '</div>',
     actions: [{ label: 'cancel', value: null, kind: 'quiet', icon: 'close' }],
     onOpen: (d) => {
       d.querySelector('[data-add]').focus();

@@ -4,6 +4,7 @@ package store
 import (
 	"bytes"
 
+	"mothergoose/internal/book"
 	"mothergoose/internal/pages"
 
 	"bufio"
@@ -85,7 +86,7 @@ func CleanFileName(n string) (string, error) {
 	n = unsafeChars.ReplaceAllString(n, "-")
 	n = strings.TrimLeft(strings.TrimSpace(n), ".")
 	if !isPage(n) {
-		return "", fmt.Errorf("%w: only .html, .md, .pdf, .png and .jpg files can be added (got %q)", ErrInvalid, n)
+		return "", fmt.Errorf("%w: only .html, .md, .pdf, .png, .jpg and .duck files can be added (got %q)", ErrInvalid, n)
 	}
 	if !validName(n) {
 		return "", fmt.Errorf("%w: bad file name %q", ErrInvalid, n)
@@ -261,14 +262,8 @@ func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader) (string,
 	if err != nil {
 		return "", rep, err
 	}
-	other := GM
-	if sc == GM {
-		other = Shared
-	}
-	if op, _ := s.filePath(id, other, name); op != "" {
-		if _, err := os.Stat(op); err == nil {
-			return "", rep, fmt.Errorf("%q %w in the %s pages", name, ErrExists, other.Label())
-		}
+	if err := s.notOnOtherSide(id, sc, name); err != nil {
+		return "", rep, err
 	}
 	kind, _ := KindOf(name)
 	br := bufio.NewReaderSize(r, 1024)
@@ -295,7 +290,109 @@ func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader) (string,
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", rep, err
 	}
-	return name, rep, writeAtomicFrom(p, body)
+	var check func(*os.File) error
+	if kind == KindBook {
+		check = func(f *os.File) error { return checkBook(name, f) }
+	}
+	return name, rep, writeAtomicWith(p, copyFrom(body), check)
+}
+
+// notOnOtherSide refuses a name the other side of the campaign already uses.
+func (s *Store) notOnOtherSide(id string, sc Scope, name string) error {
+	other := GM
+	if sc == GM {
+		other = Shared
+	}
+	if s.Exists(id, other, name) {
+		return fmt.Errorf("%q %w in the %s pages", name, ErrExists, other.Label())
+	}
+	return nil
+}
+
+// SaveBook writes a book from its parts (internal/book): a new one, or one
+// replacing the book of that name, keeping its entries and details as
+// uploading a page again does. keep names parts of the book already there to
+// copy across unchanged. It returns the cleaned name and whether a book was
+// replaced.
+func (s *Store) SaveBook(id string, sc Scope, name string, parts []book.Part, keep []string) (string, bool, error) {
+	name, err := CleanFileName(name)
+	if err != nil {
+		return "", false, err
+	}
+	if kindOrEmpty(name) != KindBook {
+		return "", false, fmt.Errorf("%w: a book's file name ends in .duck (got %q)", ErrInvalid, name)
+	}
+	p, err := s.filePath(id, sc, name)
+	if err != nil {
+		return "", false, err
+	}
+	if err := s.notOnOtherSide(id, sc, name); err != nil {
+		return "", false, err
+	}
+	var old *book.Book
+	f, err := os.Open(p)
+	replaced := err == nil
+	if replaced {
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil {
+			return "", false, err
+		}
+		if old, err = book.Open(f, fi.Size()); err != nil && len(keep) > 0 {
+			return "", false, fmt.Errorf("%w: %q %v, so nothing in it can be kept", ErrInvalid, name, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", false, err
+	} else if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return "", false, err
+	}
+	write := func(w io.Writer) error {
+		if err := book.Write(w, old, parts, keep); err != nil {
+			return fmt.Errorf("%w: %q %v", ErrInvalid, name, err)
+		}
+		return nil
+	}
+	check := func(tmp *os.File) error {
+		if f != nil {
+			f.Close() // Windows can't replace a file that is still open
+		}
+		return checkBook(name, tmp)
+	}
+	return name, replaced, writeAtomicWith(p, write, check)
+}
+
+// BookPart is one part of a book, open for serving.
+type BookPart struct {
+	io.ReadSeeker
+	Modified time.Time
+	f        *os.File
+}
+
+func (p *BookPart) Close() error { return p.f.Close() }
+
+// OpenBookPart opens one part of a book (book.html, an image or source.pdf).
+// The parts are the same for everyone: a player's notes are entries.
+func (s *Store) OpenBookPart(id string, sc Scope, name, part string) (*BookPart, error) {
+	if kindOrEmpty(name) != KindBook {
+		return nil, fmt.Errorf("file %q isn't a book: %w", name, ErrNotFound)
+	}
+	f, fi, err := s.OpenFile(id, sc, name)
+	if err != nil {
+		return nil, err
+	}
+	b, err := book.Open(f, fi.Size())
+	var rs io.ReadSeeker
+	if err == nil {
+		rs, _, err = b.Part(part)
+	}
+	if err != nil {
+		f.Close()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%q in %q: %w", part, name, ErrNotFound)
+		}
+		return nil, fmt.Errorf("%w: %q %v", ErrInvalid, name, err)
+	}
+	return &BookPart{ReadSeeker: rs, Modified: fi.ModTime(), f: f}, nil
 }
 
 // capReader fails with err once more than left bytes would be read, so an

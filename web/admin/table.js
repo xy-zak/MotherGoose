@@ -1,11 +1,11 @@
 // At the table: what the referee does while a session runs. Who is
 // connected (presence), revealing a page with a moment to undo, pointing
 // players to a page, a page row's "⋯" menu (move up/down, to the other side,
-// clear, delete), and starting, switching and ending a session without
-// spoiling anything by accident.
+// make a book or edit one in Duckling, clear, delete), and starting,
+// switching and ending a session without spoiling anything by accident.
 import { api, audienceText, confirmDialog, enc, isHidden, notice, playerName, popMenu, SCOPE, titleOf, toast } from '/_mg/ui.js';
 import { A, app, fileBase, other } from './state.js';
-import { bootScreen } from '/_mg/fx.js';
+import { bootScreen, noteSwitch } from '/_mg/fx.js';
 import { firewallNeedsAttention, firewallStatus } from './firewall.js';
 
 // ---- presence: which players' devices are connected ---------------------------------
@@ -155,9 +155,20 @@ export function rowMenu(btn, scope, name) {
     { label: 'move down', icon: 'down', disabled: at >= files.length - 1, run: () => moveBy(scope, name, 1) },
     { label: 'move to ' + SCOPE[to].label, icon: to === 'gm' ? 'to-referee' : 'to-players', run: () => move(scope, name, to) },
     '-',
+    ...(f.kind === 'pdf' || f.kind === 'book' ? [
+      f.kind === 'pdf'
+        ? { label: 'make a book', icon: 'kind-book', run: () => duckling(scope, 'file', name) }
+        : { label: 'edit in Duckling', icon: 'duckling', run: () => duckling(scope, 'book', name) },
+      '-'] : []),
     { label: 'clear entries', icon: 'reset', danger: true, disabled: !(f.hasState && !f.perPlayer), run: () => clearEntries(scope, name) },
     { label: 'delete', icon: 'delete', danger: true, run: () => deletePage(scope, name) }
   ], { label: 'More for ' + titleOf(f) });
+}
+
+// duckling opens Duckling on a PDF (to make a book of it) or on a book.
+function duckling(scope, what, name) {
+  noteSwitch('duckling');
+  location.assign('/duckling?session=' + enc(A.current.id) + '&scope=' + enc(scope) + '&' + what + '=' + enc(name));
 }
 
 /** moveBy moves a page one place up (-1) or down (1) in its column. */
