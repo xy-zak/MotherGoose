@@ -64,14 +64,14 @@ func TestPageMeta(t *testing.T) {
 	}
 
 	// Moving and renaming carries the details; the referee page keeps its own.
-	if err := s.MoveFile(sess.ID, Shared, "map.html", GM, ""); err != nil {
+	if err := s.MoveFile(sess.ID, Shared, "map.html", GM, "", false); err != nil {
 		t.Fatal(err)
 	}
 	moved := findFile(mustFiles(t, s, sess.ID, GM), "map.html")
 	if moved == nil || moved.Description != pm.Description {
 		t.Fatalf("after move: %+v", moved)
 	}
-	if err := s.MoveFile(sess.ID, GM, "map.html", GM, "lower-map.html"); err != nil {
+	if err := s.MoveFile(sess.ID, GM, "map.html", GM, "lower-map.html", false); err != nil {
 		t.Fatal(err)
 	}
 	if f := findFile(mustFiles(t, s, sess.ID, GM), "lower-map.html"); f == nil || len(f.Tags) != 3 {
@@ -196,7 +196,7 @@ func TestPageOrder(t *testing.T) {
 		t.Fatalf("ordered = %s", got)
 	}
 	// A rename keeps its place.
-	if err := s.MoveFile(sess.ID, Shared, "a.html", Shared, "z.html"); err != nil {
+	if err := s.MoveFile(sess.ID, Shared, "a.html", Shared, "z.html", false); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(Shared); got != "c.html,z.html,b.html,d.html" {
@@ -204,7 +204,7 @@ func TestPageOrder(t *testing.T) {
 	}
 	// Moved to the referee: out of the players' order, after the referee's ordered pages.
 	s.SetOrder(sess.ID, GM, []string{"notes.html"})
-	if err := s.MoveFile(sess.ID, Shared, "c.html", GM, ""); err != nil {
+	if err := s.MoveFile(sess.ID, Shared, "c.html", GM, "", false); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(Shared); got != "z.html,b.html,d.html" {

@@ -78,14 +78,14 @@ func TestSaveBookKeepsEntriesAndParts(t *testing.T) {
 	parts := func(html string) []book.Part {
 		return []book.Part{{Name: book.HTML, Body: strings.NewReader(html)}, {Name: "images/0001.webp", Body: strings.NewReader("RIFF")}}
 	}
-	name, replaced, err := s.SaveBook(id, Shared, "Rules.duck", append(parts("<p>one"), book.Part{Name: book.Source, Body: strings.NewReader(tinyPDF)}), nil)
+	name, replaced, err := s.SaveBook(id, Shared, "Rules.duck", append(parts("<p>one"), book.Part{Name: book.Source, Body: strings.NewReader(tinyPDF)}), nil, false)
 	if err != nil || name != "Rules.duck" || replaced {
 		t.Fatalf("create: %q %v %v", name, replaced, err)
 	}
 	s.SetValue(id, Shared, name, "", "note:b1", json.RawMessage(`"mine"`))
 	s.Flush()
 
-	if _, replaced, err = s.SaveBook(id, Shared, name, parts("<p>two")[:1], []string{book.Source}); err != nil || !replaced {
+	if _, replaced, err = s.SaveBook(id, Shared, name, parts("<p>two")[:1], []string{book.Source}, false); err != nil || !replaced {
 		t.Fatalf("replace: %v %v", replaced, err)
 	}
 	if partText(t, s, id, Shared, name, book.HTML) != "<p>two" || partText(t, s, id, Shared, name, book.Source) != tinyPDF {
@@ -99,16 +99,16 @@ func TestSaveBookKeepsEntriesAndParts(t *testing.T) {
 	}
 
 	// Refused: keeping what isn't there, a name that isn't a book, the other side's name.
-	if _, _, err := s.SaveBook(id, Shared, name, parts("x"), []string{"images/9.png"}); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.SaveBook(id, Shared, name, parts("x"), []string{"images/9.png"}, false); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("keep missing: %v", err)
 	}
 	if partText(t, s, id, Shared, name, book.HTML) != "<p>two" {
 		t.Fatal("a refused save changed the book")
 	}
-	if _, _, err := s.SaveBook(id, Shared, "rules.html", parts("x"), nil); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.SaveBook(id, Shared, "rules.html", parts("x"), nil, false); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("not .duck: %v", err)
 	}
-	if _, _, err := s.SaveBook(id, GM, name, parts("x"), nil); !errors.Is(err, ErrExists) {
+	if _, _, err := s.SaveBook(id, GM, name, parts("x"), nil, false); !errors.Is(err, ErrExists) {
 		t.Fatalf("other side: %v", err)
 	}
 }
@@ -140,5 +140,56 @@ func TestBookTrashAndPerPlayer(t *testing.T) {
 	}
 	if st, _ := s.GetState(id, Shared, "rules.duck", "ana"); string(st["fav:a"]) != "true" {
 		t.Fatalf("Ana's copy after put back: %v", st)
+	}
+}
+
+// A page arriving while its campaign is live is hidden before its file is in
+// place, and a save that fails leaves nothing hidden behind.
+func TestArrivingPagesHiddenFirst(t *testing.T) {
+	s := newStore(t)
+	sess, _ := s.CreateSession("Test", "")
+	id := sess.ID
+	hidden := func(sc Scope, name string) bool {
+		t.Helper()
+		f := findFile(mustFiles(t, s, id, sc), name)
+		return f != nil && f.Hidden
+	}
+	html := func(name string, hide bool) {
+		t.Helper()
+		if _, _, err := s.SavePage(id, Shared, name, strings.NewReader("<p>hi"), hide); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	html("new.html", true)
+	if !hidden(Shared, "new.html") {
+		t.Fatal("a page saved with hide isn't hidden")
+	}
+	html("plain.html", false)
+	html("plain.html", true) // replacing a page never hides it
+	if hidden(Shared, "plain.html") {
+		t.Fatal("replacing a page hid it")
+	}
+
+	bad := []book.Part{{Name: book.HTML, Body: strings.NewReader("x")}, {Name: "notes.txt", Body: strings.NewReader("x")}}
+	if _, _, err := s.SaveBook(id, Shared, "bad.duck", bad, nil, true); err == nil {
+		t.Fatal("a book with an unknown part was saved")
+	}
+	ok := []book.Part{{Name: book.HTML, Body: strings.NewReader("<p>one")}}
+	if _, _, err := s.SaveBook(id, Shared, "bad.duck", ok, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if hidden(Shared, "bad.duck") {
+		t.Fatal("a failed save left the name hidden")
+	}
+
+	if _, err := s.SaveFile(id, GM, "notes.html", strings.NewReader("<p>gm")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MoveFile(id, GM, "notes.html", Shared, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if !hidden(Shared, "notes.html") {
+		t.Fatal("a page moved to the players' side with hide isn't hidden")
 	}
 }

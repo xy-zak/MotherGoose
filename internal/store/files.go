@@ -246,13 +246,13 @@ func (s *Store) FreeName(id, name string) (string, error) {
 // SaveFile writes an uploaded file. An existing file with the same name is
 // replaced but its saved state is kept. Returns the cleaned name.
 func (s *Store) SaveFile(id string, sc Scope, name string, r io.Reader) (string, error) {
-	name, _, err := s.SavePage(id, sc, name, r)
+	name, _, err := s.SavePage(id, sc, name, r, false)
 	return name, err
 }
 
 // SavePage is SaveFile, also returning what checking an HTML or Markdown
 // page found (CheckPage): one that loads files from beside it is refused.
-func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader) (string, pages.Report, error) {
+func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader, hide bool) (string, pages.Report, error) {
 	var rep pages.Report
 	name, err := CleanFileName(name)
 	if err != nil {
@@ -290,11 +290,27 @@ func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader) (string,
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", rep, err
 	}
-	var check func(*os.File) error
-	if kind == KindBook {
-		check = func(f *os.File) error { return checkBook(name, f) }
+	hide = hide && sc == Shared && !s.Exists(id, sc, name)
+	check := func(f *os.File) error {
+		if kind == KindBook {
+			if err := checkBook(name, f); err != nil {
+				return err
+			}
+		}
+		if hide {
+			return s.setHidden(id, name, true)
+		}
+		return nil
 	}
-	return name, rep, writeAtomicWith(p, copyFrom(body), check)
+	return name, rep, s.arrived(id, name, hide, writeAtomicWith(p, copyFrom(body), check))
+}
+
+// arrived undoes hiding a new page whose file never arrived, passing err on.
+func (s *Store) arrived(id, name string, hide bool, err error) error {
+	if err != nil && hide {
+		s.setHidden(id, name, false)
+	}
+	return err
 }
 
 // notOnOtherSide refuses a name the other side of the campaign already uses.
@@ -314,7 +330,7 @@ func (s *Store) notOnOtherSide(id string, sc Scope, name string) error {
 // uploading a page again does. keep names parts of the book already there to
 // copy across unchanged. It returns the cleaned name and whether a book was
 // replaced.
-func (s *Store) SaveBook(id string, sc Scope, name string, parts []book.Part, keep []string) (string, bool, error) {
+func (s *Store) SaveBook(id string, sc Scope, name string, parts []book.Part, keep []string, hide bool) (string, bool, error) {
 	name, err := CleanFileName(name)
 	if err != nil {
 		return "", false, err
@@ -352,13 +368,20 @@ func (s *Store) SaveBook(id string, sc Scope, name string, parts []book.Part, ke
 		}
 		return nil
 	}
+	hide = hide && sc == Shared && !replaced
 	check := func(tmp *os.File) error {
 		if f != nil {
 			f.Close() // Windows can't replace a file that is still open
 		}
-		return checkBook(name, tmp)
+		if err := checkBook(name, tmp); err != nil {
+			return err
+		}
+		if hide {
+			return s.setHidden(id, name, true)
+		}
+		return nil
 	}
-	return name, replaced, writeAtomicWith(p, write, check)
+	return name, replaced, s.arrived(id, name, hide, writeAtomicWith(p, write, check))
 }
 
 // BookPart is one part of a book, open for serving.
@@ -441,8 +464,9 @@ func (s *Store) OpenFile(id string, sc Scope, name string) (*os.File, os.FileInf
 }
 
 // MoveFile moves and/or renames a file, carrying its state and every
-// player's copy of it along.
-func (s *Store) MoveFile(id string, sc Scope, name string, toScope Scope, toName string) error {
+// player's copy of it along. With hide, a page arriving on the players' side
+// is hidden before it appears there.
+func (s *Store) MoveFile(id string, sc Scope, name string, toScope Scope, toName string, hide bool) error {
 	from, err := s.filePath(id, sc, name)
 	if err != nil {
 		return err
@@ -475,10 +499,17 @@ func (s *Store) MoveFile(id string, sc Scope, name string, toScope Scope, toName
 			}
 		}
 	}
+	hide = hide && toScope == Shared
+	// The details go first, so the page never appears under its new name
+	// without them: a hidden or restricted page would show to everyone.
+	s.movePageMeta(id, sc, name, toScope, toName, hide)
 	if err := s.moveFileLocked(id, sc, name, toScope, toName, from, to); err != nil {
+		s.movePageMeta(id, toScope, toName, sc, name, false)
+		if hide {
+			s.setHidden(id, name, false)
+		}
 		return err
 	}
-	s.movePageMeta(id, sc, name, toScope, toName)
 	return nil
 }
 

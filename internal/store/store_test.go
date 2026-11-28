@@ -121,7 +121,7 @@ func TestFilesAndState(t *testing.T) {
 	}
 
 	// Moving carries state along; the same name cannot exist in both scopes.
-	if err := s2.MoveFile(sess.ID, Shared, name, GM, ""); err != nil {
+	if err := s2.MoveFile(sess.ID, Shared, name, GM, "", false); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = s2.GetState(sess.ID, GM, name, "")

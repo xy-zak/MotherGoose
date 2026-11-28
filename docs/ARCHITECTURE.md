@@ -111,6 +111,10 @@ These are the rules the code follows. A change that breaks one should change the
    3. call `s.changed()`
 
    Steps 1 and 2 run under `syncMu` whenever the change touches a page's entries, or whether a page or copy exists (delete, move, reset, the per-player switch, removing a player, deleting a session). An edit arriving over `/ws/file` is checked and stored under the same lock, so it can't land between a delete and its `gone`.
+
+   **Saving a page or a book (upload, Duckling) doesn't take `syncMu`.** It never changes entries or copies (a replaced page keeps them, a new one has none), and writing a large file under the lock would stall every live edit. The only race left is a referee deleting or moving the same page while it saves: the page can come back empty, with its entries still in the trash.
+
+   **A page arriving on the players' side while its campaign is live is hidden before its file appears** (`SavePage`, `SaveBook` and `MoveFile` take `hide`; the server decides). Its details are written first, so no device can see it in between, and a save that fails takes the flag back. For the same reason, a move or rename carries a page's details across before the file.
 6. **`changed()` never sends straight away.** It asks the notifier for an event within 150 ms, and saved entries ask for one at most every 5 s. Every event makes every dashboard refetch, so they're gathered up.
 7. **Typing never waits for the disk.**
    - Entries are kept in memory and saved by a timer. The timer writes while holding `ioMu` but not `mu`.

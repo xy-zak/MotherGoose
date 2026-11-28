@@ -322,28 +322,48 @@ func setPage(m *Session, key string, pm PageMeta) {
 	}
 }
 
-// movePageMeta follows a page that was moved or renamed (to == "" drops it).
-// A page moved to the referee's side stops being per-player, as if switched
-// off, so its players' copies are kept for when it comes back. A page renamed
-// in place keeps its position; one moved to the other scope goes after that
-// scope's ordered pages until it is given a place. The file operation has
-// already happened, so a failure here is logged rather than reported as if
-// the move itself had failed.
-func (s *Store) movePageMeta(id string, sc Scope, name string, toScope Scope, toName string) {
+// setHidden marks a players' page hidden or not, whether or not its file is
+// there yet: a page arriving while its campaign is live is hidden before its
+// file appears, so no device can see it in between.
+func (s *Store) setHidden(id, name string, on bool) error {
+	_, err := s.updateMeta(id, func(m *Session) error {
+		if m.Pages == nil {
+			m.Pages = map[string]PageMeta{}
+		}
+		pm := m.Pages[pageKey(Shared, name)]
+		pm.Hidden = on
+		setPage(m, pageKey(Shared, name), pm)
+		return nil
+	})
+	return err
+}
+
+// movePageMeta follows a page that is moved or renamed (to == "" drops it),
+// marking it hidden on arrival when hide is set. A page moved to the
+// referee's side stops being per-player, as if switched off, so its players'
+// copies are kept for when it comes back. A page renamed in place keeps its
+// position; one moved to the other scope goes after that scope's ordered
+// pages until it is given a place. A failure here is logged rather than
+// reported as if the move itself had failed.
+func (s *Store) movePageMeta(id string, sc Scope, name string, toScope Scope, toName string, hide bool) {
 	_, err := s.updateMeta(id, func(m *Session) error {
 		changed := moveInOrder(m, sc, name, toScope, toName)
 		pm, ok := m.Pages[pageKey(sc, name)]
-		if !ok {
+		if !ok && !hide {
 			if changed {
 				return nil
 			}
 			return errNoChange
+		}
+		if m.Pages == nil {
+			m.Pages = map[string]PageMeta{}
 		}
 		delete(m.Pages, pageKey(sc, name))
 		if toName != "" {
 			if !CanBePerPlayer(toScope, kindOrEmpty(toName)) {
 				pm.PerPlayer = false
 			}
+			pm.Hidden = pm.Hidden || hide
 			setPage(m, pageKey(toScope, toName), pm)
 		}
 		return nil
