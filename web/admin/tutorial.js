@@ -50,7 +50,8 @@ function tourSteps() {
       '<ul><li>' + ic('info') + ' <b>about</b>: what MotherGoose is and who made it, with <b>getting started</b>: what the app does, and how to begin</li>' +
       '<li>the <b class="referee">referee\'s dashboard</b> label: this page only opens on this computer, the host</li>' +
       '<li>' + ic('join') + ' <b>join info</b>: the address players open (<kbd>j</kbd>)</li>' +
-      '<li>' + ic('view') + ' <b class="players">player view</b>: see exactly what players see</li>' +
+      '<li>' + ic('duckling') + ' <b>duckling</b>: make a <b>book</b> from a PDF rulebook</li>' +
+      '<li>' + ic('view') + ' <b class="referee">referee view</b>: every page of this campaign as tabs, live or not, where you read, type and take notes. This page arranges; that one is where pages are used. Both stay in this tab</li>' +
       '<li>' + ic('data') + ' <b>data folder</b>: where everything is kept on this computer, with a button to open it</li>' +
       '<li>' + ic('settings') + ' <b>display</b>: theme, font and icons, for this device</li>' +
       '<li>' + ic('help') + ' <b>help</b>: shortcuts, this tutorial, and <b>Making HTML pages</b> (<kbd>?</kbd>)</li></ul>' +
@@ -81,13 +82,13 @@ function tourSteps() {
     { section: 'Pages', title: 'Players and referee', target: '.columns', text:
       '<p><b class="players">Players</b> pages go to every player while the session is live. <b class="referee">Referee</b> pages only open on this computer.</p>' +
       '<p>Add <b>.html</b> pages (anything typed in is saved and synced live), <b>.md</b> Markdown pages, <b>.pdf</b> files (form fields sync too) or <b>.png</b> / <b>.jpg</b> images with ' + ic('add') + ' <b>add</b> (<kbd>u</kbd>), or drop them on a column. Drag pages to reorder them, or across to change who they\'re for.</p>' +
-      '<p>' + ic('add') + ' <b>add</b> asks what to add: a <b>template</b> (a ready-made page: a character sheet, notes, a tracker, turn order, clocks, party loot or a handout) or a <b>file</b> from this computer.</p>' },
+      '<p>' + ic('add') + ' <b>add</b> asks what to add: a <b>template</b> (a ready-made page: a character sheet, notes, a tracker, turn order, clocks, party loot or a handout), a <b>file</b> from this computer, or a <b>book from a PDF</b>, made in Duckling.</p>' },
     { section: 'Pages', title: 'Filter by tag', target: '.tagfilter', optional: true, text:
       '<p>Every tag used in the campaign. Pick one or more to show only the pages that have them all; <b>clear filter</b> shows everything again. This device remembers it.</p>' },
     { section: 'Pages', title: 'A page', target: ROW, text:
       '<p>Each page is a card: type, title, description, file name, size and last change. <span class="mg-tag filled">filled in</span> means someone has typed into it.</p>' +
       '<ul><li>' + ic('hidden') + ' <b>hide</b> / ' + ic('view') + ' <b>reveal</b> (players\' pages): whether players get it yet</li>' +
-      '<li>' + ic('open') + ' <b>open</b> it on its own, in a new tab</li>' +
+      '<li>' + ic('open') + ' <b>open</b> it in the referee view, with its tab selected (so does clicking the card or its title; <kbd>Ctrl</kbd>-click for a new tab, for a second screen)</li>' +
       '<li>' + ic('info') + ' <b>info</b>: its details, where it is edited (next)</li>' +
       '<li>' + ic('more') + ' <b>⋯</b>: ' + ic('point') + ' <b>point here</b> (while live), move up or down, move to the other side, clear entries, delete</li></ul>' +
       '<p>Drag a card up or down to reorder the pages (players\' tabs follow), or onto the other column to change who it\'s for. With the keyboard, <kbd>alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> moves the focused card.</p>' },
@@ -119,7 +120,7 @@ function tourSteps() {
 
     { section: 'Per-player copies', title: 'Party and copies', scene: 'sheet', target: ['#fparty', '#fcopies'], text:
       '<p>A per-player page\'s popup (the example\'s <b>Character sheet</b>) also shows the party, to add or remove players straight away.</p>' +
-      '<p>Then every copy: the <b>starting copy</b>, which each new copy starts from, then each player\'s own, with when it last changed. For each: ' + ic('open') + ' <b>open</b>, ' + ic('export') + ' <b>export filled</b> or ' + ic('reset') + ' <b>clear entries</b>.</p>' },
+      '<p>Then every copy: the <b>starting copy</b>, which each new copy starts from, then each player\'s own, with when it last changed. For each: ' + ic('open') + ' <b>open</b> (in the referee view, with that copy chosen), ' + ic('export') + ' <b>export filled</b> or ' + ic('reset') + ' <b>clear entries</b>.</p>' },
 
     { section: 'Done', title: 'That\'s the dashboard', target: 'header [data-act="help"]', text:
       '<p>When this tour ends, your own campaigns come back. To get going: create a campaign, add pages and players, then press <b>go live</b>.</p>' +

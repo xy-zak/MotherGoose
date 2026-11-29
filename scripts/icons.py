@@ -42,6 +42,11 @@ ICONS = {
     # showing Join Info to the table
     "point": "cursor-pointer", "pages": "multiple-pages", "up": "arrow-up", "down": "arrow-down",
     "present": "presentation",
+    # books (Duckling): the kind, Duckling itself (hatching from an egg),
+    # favourites (always, this session) and notes
+    "kind-book": "open-book", "duckling": "cracked-egg", "star": "star", "star-session": "star-dashed", "note": "message-text",
+    # a book's layouts, and every book of a campaign in one reader
+    "layout-one": "align-justify", "layout-two": "view-columns-2", "layout-cards": "view-grid", "combined": "combine",
 }
 
 def main(pkg: Path) -> None:

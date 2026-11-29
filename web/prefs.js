@@ -1,5 +1,5 @@
 // Display settings, per device: colour theme (Catppuccin flavour), font,
-// whether buttons show icons, text or both, and how much animation there is.
+// text sizes, whether buttons show icons, text or both, and how much animation there is.
 // Applied before first paint so nothing flashes, and kept in step across tabs
 // and frames on this device. Any [data-prefs] button opens the settings overlay.
 //
@@ -51,6 +51,16 @@
       ]
     }
   };
+  // Text sizes: four multipliers, each independent of the others, set on <html>
+  // as --sz-* (absent at 100%). tokens.css scales the app's text sizes by them;
+  // book.css scales a book's headings, subheadings, body and small text.
+  var SIZES = [
+    { key: 'mg-size-heading', prop: '--sz-heading', name: 'Headings', hint: 'titles of pages, popups and book chapters', base: 'var(--fs-title)', weight: 700 },
+    { key: 'mg-size-subheading', prop: '--sz-subheading', name: 'Subheadings', hint: 'section labels, and headings inside a book page', base: 'var(--fs-subtitle)', weight: 700 },
+    { key: 'mg-size-body', prop: '--sz-body', name: 'Body', hint: 'text, buttons, tabs and book text', base: 'var(--fs-body)', weight: 400 },
+    { key: 'mg-size-small', prop: '--sz-small', name: 'Small text', hint: 'hints, tags, counts and captions', base: 'var(--fs-small)', weight: 400 }
+  ];
+  var STEPS = ['0.85', '1', '1.15', '1.3', '1.5'];
   var lessMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   function get(p) {
@@ -60,11 +70,20 @@
     for (var i = 0; i < p.opts.length; i++) if (p.opts[i].id === v) return v;
     return p.def;
   }
+  function getSize(z) {
+    var v;
+    try { v = localStorage.getItem(z.key); } catch (e) { v = null; }
+    return STEPS.indexOf(v) >= 0 ? v : '1';
+  }
   function apply() {
     var root = document.documentElement;
     Object.keys(PREFS).forEach(function (k) {
       var p = PREFS[k], v = get(p);
       if (v === p.def) root.removeAttribute(p.attr); else root.setAttribute(p.attr, v);
+    });
+    SIZES.forEach(function (z) {
+      var v = getSize(z);
+      if (v === '1') root.style.removeProperty(z.prop); else root.style.setProperty(z.prop, v);
     });
     var m = get(PREFS.motion);
     root.setAttribute('data-anim', m === 'off' ? 'off' : m === 'reduced' ? 'reduced' : m === 'on' ? 'full'
@@ -72,6 +91,10 @@
   }
   function save(p, v) {
     try { localStorage.setItem(p.key, v); } catch (e) {}
+    apply();
+  }
+  function saveSize(z, v) {
+    try { if (v === '1') localStorage.removeItem(z.key); else localStorage.setItem(z.key, v); } catch (e) {}
     apply();
   }
 
@@ -107,18 +130,48 @@
       '<div class="mg-opts ' + (k === 'labels' || k === 'motion' ? 'row' : 'grid') + '" role="radiogroup" aria-label="' + p.title + '">' + opts + '</div></div>';
   }
 
+  // One row of steps per kind of text, each step drawn at the size it gives
+  // (the size in effect, divided back to 100%, times the step).
+  function sizeSection() {
+    var rows = SIZES.map(function (z, i) {
+      var cur = getSize(z);
+      var opts = STEPS.map(function (s) {
+        var px = 'calc(' + z.base + ' / var(' + z.prop + ', 1) * ' + s + ')';
+        return '<button type="button" class="mg-opt" role="radio" data-size="' + i + '" data-id="' + s + '" aria-checked="' + (s === cur) + '">' +
+          '<span class="name sample" style="font-size:' + px + ';font-weight:' + z.weight + '">Aa</span><span class="hint">' + Math.round(s * 100) + '%</span></button>';
+      }).join('');
+      return '<div class="mg-size-row"><div class="mg-size-name"><b>' + z.name + '</b><span class="hint">' + z.hint + '</span></div>' +
+        '<div class="mg-opts steps" role="radiogroup" aria-label="' + z.name + ' size">' + opts + '</div></div>';
+    }).join('');
+    return '<div><div class="mg-size-head"><div class="mg-section-label">Text size</div>' +
+      '<button type="button" class="mg-btn quiet small" data-size-reset>' + icon('reset') + '<span class="lbl">default sizes</span></button></div>' + rows + '</div>';
+  }
+  function drawReset(d) {
+    var b = d.querySelector('[data-size-reset]');
+    b.disabled = SIZES.every(function (z) { return getSize(z) === '1'; });
+  }
+
   function open(from) {
     var d = document.createElement('dialog');
     d.className = 'mg-dialog wide';
     d.innerHTML = '<div class="mg-dialog-head">' + icon('settings') + '<span class="t">Display settings</span>' +
       '<button type="button" class="mg-btn quiet small x" data-close aria-label="Close" title="Close (esc)">' + icon('close') + '</button></div>' +
-      '<div class="mg-dialog-body mg-prefs">' + section('theme') + section('font') + section('labels') + section('motion') +
+      '<div class="mg-dialog-body mg-prefs">' + section('theme') + section('font') + sizeSection() + section('labels') + section('motion') +
       '<p class="mg-muted mg-small">Saved on this device only. Pages added to a campaign keep their own fonts and colours, unless they ask to follow these.</p></div>' +
       '<div style="height:10px"></div>';
     document.body.appendChild(d);
+    drawReset(d);
     d.addEventListener('click', function (e) {
       var o = e.target.closest('.mg-opt');
-      if (o) {
+      if (o && o.dataset.size) {
+        saveSize(SIZES[o.dataset.size], o.dataset.id);
+        d.querySelectorAll('.mg-opt[data-size="' + o.dataset.size + '"]').forEach(function (x) { x.setAttribute('aria-checked', String(x === o)); });
+        drawReset(d);
+      } else if (e.target.closest('[data-size-reset]')) {
+        SIZES.forEach(function (z) { saveSize(z, '1'); });
+        d.querySelectorAll('.mg-opt[data-size]').forEach(function (x) { x.setAttribute('aria-checked', String(x.dataset.id === '1')); });
+        drawReset(d);
+      } else if (o) {
         save(PREFS[o.dataset.pref], o.dataset.id);
         d.querySelectorAll('.mg-opt[data-pref="' + o.dataset.pref + '"]').forEach(function (x) { x.setAttribute('aria-checked', String(x === o)); });
       } else if (e.target.closest('[data-close]') || e.target === d) {
@@ -141,7 +194,7 @@
   });
   // Changed in another tab or frame (e.g. a viewer inside the player view).
   window.addEventListener('storage', function (e) {
-    if (!e.key || /^mg-(theme|font|labels|motion)$/.test(e.key)) apply();
+    if (!e.key || /^mg-(theme|font|labels|motion|size-(heading|subheading|body|small))$/.test(e.key)) apply();
   });
 
   // Popups switch off as they close: a .mg-dialog stays open with .mg-closing
@@ -181,7 +234,7 @@
   // Opened from the other dashboard a moment ago (in this tab or a new one):
   // this screen switches on. Only the dashboards themselves, not their frames.
   function arrive() {
-    var here = location.pathname === '/' ? 'players' : /^\/admin(\/|$)/.test(location.pathname) ? 'referee' : '';
+    var here = location.pathname === '/' ? 'players' : /^\/admin(\/|$)/.test(location.pathname) ? 'referee' : /^\/duckling(\/|$)/.test(location.pathname) ? 'duckling' : '';
     if (!here || window.top !== window) return;
     var note = null;
     try { note = JSON.parse(localStorage.getItem('mg-switch') || 'null'); } catch (e) {}

@@ -296,7 +296,7 @@ func TestMoveRenameDeleteCarryCopies(t *testing.T) {
 	s.Flush()
 	s.SetValue(id, Shared, "sheet.html", "ben", "#name", json.RawMessage(`"Ben"`))
 
-	if err := s.MoveFile(id, Shared, "sheet.html", Shared, "hero.html"); err != nil {
+	if err := s.MoveFile(id, Shared, "sheet.html", Shared, "hero.html", false); err != nil {
 		t.Fatal(err)
 	}
 	if f := findFile(mustFiles(t, s, id, Shared), "hero.html"); f == nil || !f.PerPlayer || !f.PlayerState["ana"] || !f.PlayerState["ben"] {
@@ -314,13 +314,13 @@ func TestMoveRenameDeleteCarryCopies(t *testing.T) {
 	}
 
 	// To the referee's side: no longer per-player, copies kept for coming back.
-	if err := s.MoveFile(id, Shared, "hero.html", GM, ""); err != nil {
+	if err := s.MoveFile(id, Shared, "hero.html", GM, "", false); err != nil {
 		t.Fatal(err)
 	}
 	if f := findFile(mustFiles(t, s, id, GM), "hero.html"); f.PerPlayer {
 		t.Fatal("referee page is per-player")
 	}
-	s.MoveFile(id, GM, "hero.html", Shared, "")
+	s.MoveFile(id, GM, "hero.html", Shared, "", false)
 	on := true
 	s.UpdatePageMeta(id, Shared, "hero.html", PageUpdate{PerPlayer: &on})
 	if hero("ana") != `"Ana"` {

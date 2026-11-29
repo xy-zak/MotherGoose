@@ -76,7 +76,7 @@ func (s *Server) apiExportAll(w http.ResponseWriter, r *http.Request) {
 						log.Printf("exporting %s/%s: %v", id, f.Name, err)
 					}
 				}
-			case store.KindPDF:
+			case store.KindPDF, store.KindBook:
 				s.addRaw(z, id, sc, f.Name, dir+f.Name)
 				stem := strings.TrimSuffix(f.Name, path.Ext(f.Name))
 				for _, pid := range copies {

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231e1e2e'/%3E%3Ctext x='16' y='22' font-family='monospace' font-weight='700' font-size='15' fill='%23cba6f7' text-anchor='middle'%3EMG%3C/text%3E%3C/svg%3E">
+<title>Book · MotherGoose</title>
+<link rel="stylesheet" href="/_mg/theme.css">
+<link rel="stylesheet" href="/_mg/viewer/viewer.css">
+<link rel="stylesheet" href="/_mg/book.css">
+<link rel="stylesheet" href="/_mg/viewer/book.css">
+<script src="/_mg/prefs.js"></script>
+<script src="/_mg/tips.js" defer></script>
+</head>
+<body class="viewer bookv">
+  <div id="pages" class="pages" role="main" tabindex="0" aria-label="Book">
+    <nav id="navTop" class="bk-nav top" aria-label="Pages"></nav>
+    <article id="book" class="book"></article>
+  </div>
+  <!-- The original PDF, shown in place of the text (book.js, "the original PDF"). -->
+  <iframe id="pdfView" class="bk-pdf" title="Original PDF" hidden></iframe>
+  <!-- Behind the contents and favourites on narrow screens: a tap there closes them. -->
+  <div id="sideBack" class="voutline-back" hidden></div>
+  <nav id="toc" class="voutline bk-side left" aria-labelledby="tocTitle">
+    <div class="voutline-head"><span><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#outline"></use></svg><span id="tocTitle">Contents</span></span><button class="mg-btn quiet small bk-close" type="button" data-side="" aria-label="Close" title="Close (esc)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#close"></use></svg></button></div>
+    <div id="tocList" class="bk-toc"></div>
+  </nav>
+  <aside id="favs" class="voutline bk-side right" aria-labelledby="favTitle">
+    <div class="voutline-head"><span><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#star"></use></svg><span id="favTitle">Favourites</span></span><button class="mg-btn quiet small bk-close" type="button" data-side="" aria-label="Close" title="Close (esc)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#close"></use></svg></button></div>
+    <div id="favList" class="bk-favs"></div>
+  </aside>
+  <!-- Floating, like the PDF viewer's, so the player shell keeps its two slim bars at the top.
+       Previous and next sit at its ends, named after the pages they go to, so they never scroll away. -->
+  <div class="vtools compact bk" role="toolbar" aria-label="Book controls">
+    <button class="mg-btn quiet small bk-step" id="prevBtn" type="button"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#prev"></use></svg><span class="t"></span></button>
+    <span class="vname"><svg class="mg-i" aria-hidden="true"><use id="nameIcon" href="/_mg/icons.svg#kind-book"></use></svg><span id="name"></span></span>
+    <span class="vsync" id="sync" hidden></span>
+    <button class="mg-btn quiet small bk-narrow" id="tocBtn" type="button" data-side="toc" aria-pressed="false" title="Contents (o)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#outline"></use></svg><span class="lbl">contents</span></button>
+    <button class="mg-btn quiet small bk-narrow" id="favsBtn" type="button" data-side="favs" aria-pressed="false" title="Favourites (f)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#star"></use></svg><span class="lbl">favourites</span></button>
+    <button class="mg-btn quiet small" id="findBtn" type="button" title="Search (/ or Ctrl+F)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#search"></use></svg><span class="lbl">search</span></button>
+    <button class="mg-btn quiet small" id="notesBtn" type="button" title="Every note"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#note"></use></svg><span class="lbl">notes</span></button>
+    <button class="mg-btn quiet small" id="layoutBtn" type="button" aria-haspopup="menu" title="Layout: one column, two columns or cards"><svg class="mg-i" aria-hidden="true"><use id="layoutIcon" href="/_mg/icons.svg#layout-one"></use></svg><span class="lbl">layout</span></button>
+    <button class="mg-btn quiet small" id="pdfBtn" type="button" aria-pressed="false" title="The original PDF, at this page (v)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#kind-pdf"></use></svg><span class="lbl">original PDF</span></button>
+    <span class="vsep"></span>
+    <button class="mg-btn quiet small" id="exportBtn" type="button" aria-haspopup="menu" title="Export this page or the favourites"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#export"></use></svg><span class="lbl">export</span></button>
+    <button class="mg-btn quiet small bk-step next" id="nextBtn" type="button"><span class="t"></span><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#next"></use></svg></button>
+  </div>
+  <form id="find" class="vfind" role="search" hidden>
+    <svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#search"></use></svg>
+    <input class="mg-input" id="findInput" type="search" placeholder="search" aria-label="Search" autocomplete="off" enterkeyhint="search">
+    <span class="vcount mg-muted" id="findCount" aria-live="polite"></span>
+    <button class="mg-btn quiet small" id="findClose" type="button" title="Close (esc)" aria-label="Close search"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#close"></use></svg></button>
+  </form>
+  <div id="results" class="bk-results" role="list" aria-label="Search results" hidden></div>
+  <button id="noteAdd" class="mg-btn small bk-noteadd" type="button" hidden><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#note"></use></svg><span class="lbl">add note</span></button>
+  <div id="notePop" class="bk-pop" role="dialog" aria-label="Note" hidden></div>
+  <p id="error" class="verror" hidden></p>
+  <script src="/_mg/sync.js"></script>
+  <script type="module" src="/_mg/viewer/book.js"></script>
+</body>
+</html>

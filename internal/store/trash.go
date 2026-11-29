@@ -144,7 +144,7 @@ func (s *Store) DeleteFile(id string, sc Scope, name string) (string, error) {
 		os.RemoveAll(dir)
 		return "", err
 	}
-	s.movePageMeta(id, sc, name, "", "")
+	s.movePageMeta(id, sc, name, "", "", false)
 	return tid, nil
 }
 

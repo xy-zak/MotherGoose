@@ -74,11 +74,14 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /{$}", s.page("shell/index.html"))
 	m.HandleFunc("GET /admin", s.hostOnly(s.page("admin/index.html")))
 	m.HandleFunc("GET /admin/", s.hostOnly(s.page("admin/index.html")))
+	m.HandleFunc("GET /duckling", s.hostOnly(s.page("duckling/index.html")))
+	m.HandleFunc("GET /duckling/", s.hostOnly(s.page("duckling/index.html")))
 	m.HandleFunc("GET /_mg/inject.js", s.serveInject)
 	m.HandleFunc("GET /_mg/guide/{$}", s.serveGuide)
 	m.Handle("GET /_mg/", http.StripPrefix("/_mg/", staticHandler()))
 
 	m.HandleFunc("GET /s/{session}/{scope}/{file}", s.serveGameFile)
+	m.HandleFunc("GET /s/{session}/{scope}/{file}/{part...}", s.serveBookPart)
 
 	m.HandleFunc("GET /api/active", s.apiActive)
 	m.HandleFunc("POST /api/me", s.apiMe)
@@ -98,6 +101,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/admin/sessions/{id}/reveal", s.hostOnly(s.apiReveal))
 	m.HandleFunc("POST /api/admin/data/reveal", s.hostOnly(s.apiRevealData))
 	m.HandleFunc("POST /api/admin/sessions/{id}/files", s.hostOnly(s.apiUpload))
+	m.HandleFunc("POST /api/admin/sessions/{id}/books", s.hostOnly(s.apiSaveBook))
 	m.HandleFunc("PUT /api/admin/sessions/{id}/order", s.hostOnly(s.apiSetOrder))
 	m.HandleFunc("POST /api/admin/sessions/{id}/players", s.hostOnly(s.apiAddPlayer))
 	m.HandleFunc("PATCH /api/admin/sessions/{id}/players/{player}", s.hostOnly(s.apiRenamePlayer))

@@ -4,9 +4,11 @@ package store
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
+	"mothergoose/internal/book"
 	"mothergoose/internal/pages"
 )
 
@@ -24,6 +26,8 @@ func KindOf(name string) (Kind, bool) {
 		return KindImage, true
 	case ".md", ".markdown":
 		return KindMD, true
+	case ".duck":
+		return KindBook, true
 	}
 	return "", false
 }
@@ -35,6 +39,8 @@ func MaxSize(k Kind) int64 {
 		return 100 << 20 // rulebooks and scanned maps get big
 	case KindMD:
 		return 8 << 20 // text: anything bigger is a mistake
+	case KindBook:
+		return 1 << 30 // the original PDF of a 500-page book can be several hundred MB
 	}
 	return 32 << 20
 }
@@ -50,6 +56,8 @@ func ContentType(name string) string {
 		return "image/jpeg"
 	case ".md", ".markdown":
 		return "text/markdown; charset=utf-8"
+	case ".duck":
+		return "application/zip"
 	}
 	return "text/html; charset=utf-8"
 }
@@ -68,6 +76,9 @@ func checkContent(name string, k Kind, head []byte) error {
 		what, ok = "JPEG", bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF})
 	case k == KindMD:
 		what, ok = "Markdown (text) file", !bytes.ContainsRune(head, 0)
+	case k == KindBook:
+		// Only the start here: the whole book is checked once it is on disk (checkBook).
+		what, ok = "book (.duck)", bytes.HasPrefix(head, []byte("PK\x03\x04"))
 	}
 	if !ok {
 		return fmt.Errorf("%w: %q isn't a valid %s", ErrInvalid, name, what)
@@ -77,8 +88,8 @@ func checkContent(name string, k Kind, head []byte) error {
 
 // HasState reports whether a kind of page can have saved entries: HTML pages
 // (their form fields), PDFs (their AcroForm fields) and Markdown pages
-// (their task-list boxes). Images can't.
-func HasState(k Kind) bool { return k == KindHTML || k == KindPDF || k == KindMD }
+// (their task-list boxes), and books (notes and favourites). Images can't.
+func HasState(k Kind) bool { return k == KindHTML || k == KindPDF || k == KindMD || k == KindBook }
 
 // IsPage reports whether a kind is served as a web page, with the page
 // script added: HTML, and Markdown once it is turned into HTML.
@@ -107,6 +118,22 @@ func CheckPage(name string, k Kind, doc []byte) (pages.Report, error) {
 			ErrInvalid, name, strings.Join(rep.Local, ", "), more)
 	}
 	return rep, nil
+}
+
+// checkBook checks a whole book, written to a temporary file before it
+// replaces anything (internal/book).
+func checkBook(name string, f *os.File) error {
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if fi.Size() > MaxSize(KindBook) {
+		return fmt.Errorf("%w: %q is larger than %d MiB", ErrInvalid, name, MaxSize(KindBook)>>20)
+	}
+	if _, err := book.Open(f, fi.Size()); err != nil {
+		return fmt.Errorf("%w: %q %v", ErrInvalid, name, err)
+	}
+	return nil
 }
 
 func kindOrEmpty(name string) Kind {

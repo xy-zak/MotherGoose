@@ -67,6 +67,16 @@ func writeAtomic(p string, b []byte) error { return writeAtomicFrom(p, bytes.New
 // writeAtomicFrom is writeAtomic for a stream. If reading r fails, p is left
 // untouched.
 func writeAtomicFrom(p string, r io.Reader) error {
+	return writeAtomicWith(p, copyFrom(r), nil)
+}
+
+func copyFrom(r io.Reader) func(io.Writer) error {
+	return func(w io.Writer) error { _, err := io.Copy(w, r); return err }
+}
+
+// writeAtomicWith is writeAtomic for whatever fill writes. check, if given,
+// sees the finished temp file and can refuse it; p is then left untouched.
+func writeAtomicWith(p string, fill func(io.Writer) error, check func(*os.File) error) error {
 	dir := filepath.Dir(p)
 	f, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
@@ -78,7 +88,7 @@ func writeAtomicFrom(p string, r io.Reader) error {
 		os.Remove(tmp)
 		return err
 	}
-	if _, err := io.Copy(f, r); err != nil {
+	if err := fill(f); err != nil {
 		return fail(err)
 	}
 	if err := f.Chmod(fileMode); err != nil {
@@ -86,6 +96,11 @@ func writeAtomicFrom(p string, r io.Reader) error {
 	}
 	if err := f.Sync(); err != nil {
 		return fail(err)
+	}
+	if check != nil {
+		if err := check(f); err != nil {
+			return fail(err)
+		}
 	}
 	if err := f.Close(); err != nil {
 		os.Remove(tmp)

@@ -10,8 +10,9 @@ A **campaign** is a folder of pages, such as character sheets, a player handout,
 | Markdown | `.md`, `.markdown` (up to 8 MB) | A tidy page in the reader's own theme and font. Task-list boxes (`- [ ] find the key`) can be ticked, and are saved and synced. |
 | PDF | `.pdf` (up to 100 MB) | A built-in viewer that works the same on phones, tablets and laptops: page numbers, zoom, fit to width. Fillable PDFs (for example official character sheets) can be filled in, are saved and synced like HTML pages, run their own calculations, and can be downloaded filled in. |
 | Image | `.png`, `.jpg`, `.jpeg` (up to 32 MB) | Fitted to the screen. Tap or click for actual size, and scroll around. |
+| Book | `.duck` (up to 1 GB), made from a PDF rulebook by Duckling | A reader with contents, pages, search, notes and favourites, saved and synced like a PDF's fields. With the original PDF kept, **original page** shows any page as printed. |
 
-MotherGoose checks that a PDF or image really is one before accepting it, and that an HTML or Markdown page is self-contained (see *Making pages for MotherGoose*).
+MotherGoose checks that a PDF, image or book really is one before accepting it, and that an HTML or Markdown page is self-contained (see *Making pages for MotherGoose*).
 
 - **Players** pages can be opened by every player on the same Wi-Fi or LAN. They're marked in **blue** everywhere.
 - **Referee** pages open only on the computer running MotherGoose. They're marked in **orange** everywhere.
@@ -40,8 +41,14 @@ Put it in its own folder, for example `Documents/MotherGoose/`, and start it:
 - **Windows:** double-click the `.exe`.
   - If SmartScreen warns you, choose *More info → Run anyway*.
   - When the firewall asks, allow access on **private networks**, otherwise players can't connect.
-- **Mac:** right-click the file and choose **Open**, then **Open** again. This step is only needed the first time, because the app isn't signed.
-  - Alternatively, in Terminal: `xattr -d com.apple.quarantine mothergoose-darwin-arm64 && ./mothergoose-darwin-arm64`
+- **Mac:** the first time, open Terminal in that folder (right-click the folder in Finder → *New Terminal at Folder*) and run:
+  ```sh
+  chmod +x mothergoose-darwin-arm64
+  xattr -d com.apple.quarantine mothergoose-darwin-arm64
+  ./mothergoose-darwin-arm64
+  ```
+  The first line makes the downloaded file runnable; the second tells macOS it's safe, since the app isn't signed. After that, double-click the file in Finder: it opens in a Terminal window. A new version needs these steps once again.
+  - When macOS asks whether to accept incoming network connections, choose **Allow**, otherwise players can't connect.
 - **Linux:** `chmod +x mothergoose-linux-amd64 && ./mothergoose-linux-amd64`
   - If a firewall blocks players, the dashboard says so and offers to let them in (see *Players can't join?* below).
 
@@ -74,7 +81,7 @@ mothergoose --no-browser       # don't open the dashboard on start
 ## Running a session
 
 1. In the dashboard (`/admin`), create a campaign. Give it a name and, optionally, a game type.
-2. Drag `.html`, `.md`, `.pdf`, `.png` or `.jpg` files into **Players** or **Referee**, or use **+ add**, which offers a **template** (a ready-made page) or a **file** from your computer. Drag a page up or down to reorder it (players' tabs follow the same order), or onto the other panel to change which side it's on. Uploads show their progress on the column, and say when a page of the same name was replaced (its entries and details are kept).
+2. Drag `.html`, `.md`, `.pdf`, `.png`, `.jpg` or `.duck` files into **Players** or **Referee**, or use **+ add**, which offers a **template** (a ready-made page) or a **file** from your computer. Drag a page up or down to reorder it (players' tabs follow the same order), or onto the other panel to change which side it's on. Uploads show their progress on the column, and say when a page of the same name was replaced (its entries and details are kept).
 3. Click **▶ go live** to start a session. Only one campaign is live at a time, and players see its shared pages as tabs. A short boot screen plays on the referee's and the players' screens, then a notice offers **join info**. If another campaign is live, the button reads **switch live here** and asks first.
 4. Click **■ end session** when you're done. Players see a shutdown screen at once and return to a waiting screen, and every entry is kept for next time. The notice that follows has **undo**, which starts it again.
 
@@ -84,7 +91,7 @@ When the dashboard opens, **Getting started** pops up: everything the app does, 
 
 The dashboard has two panes. The campaigns list is on the left and the selected campaign is on the right (on narrower screens the list folds up above it). While a session is live, the party shows which players' devices are connected ("here", "away", or "2 devices" when two picked the same name).
 
-Each page row has **hide** / **reveal** (players' pages), **open ↗**, **info** and **⋯**, a menu with **point here** (while live: ask every player who can see it to look at it now), **move up** / **move down** (or Alt+↑/↓ on a focused row), **move to referee / players**, **clear entries** and **delete**. Revealing waits four seconds with **undo**, in case of a slip; hiding is immediate. While a session is live, pages added or moved to the players' side start hidden, so nothing reaches players before you're ready.
+Each page row has **hide** / **reveal** (players' pages), **open**, **info** and **⋯**, a menu with **point here** (while live: ask every player who can see it to look at it now), **move up** / **move down** (or Alt+↑/↓ on a focused row), **move to referee / players**, **clear entries** and **delete**. Revealing waits four seconds with **undo**, in case of a slip; hiding is immediate. While a session is live, pages added or moved to the players' side start hidden, so nothing reaches players before you're ready.
 
 Above the columns, the campaign's tags filter the pages (pick one or more; this device remembers it; **clear filter** shows them all). **info** opens the page's details:
 
@@ -99,7 +106,16 @@ Deleting or clearing always asks first, and nothing is gone at once: deleted pag
 
 A campaign's **more** menu has **export all**, a .zip of every page filled in (each player's copy beside a per-player page, and PDFs with their entries as JSON), and **duplicate**, a new campaign with the same pages, details and order (and the party, if you like) but nothing typed into them: handy for running the same adventure for another group. **join info** in the top bar shows the players' address and a QR code, with **show to the table** for a full-screen version, and **data folder** shows where everything is stored, with a button to open it in your file explorer.
 
-**edit** on a campaign changes its name or game type. On the host computer, the player view (`/`) also shows the referee pages, in their own orange group of tabs. On every other device they are hidden and refused.
+**edit** on a campaign changes its name or game type.
+
+### The referee view
+
+On the host computer, the player view (`/`) is the **referee view**: where the referee reads and uses pages, while the dashboard arranges them. It also shows the referee pages, in their own orange group of tabs; on every other device they are hidden and refused.
+
+- **Any campaign, live or not.** Clicking a page's row (or **open**) in the dashboard opens it here, in the same tab, with its tab selected. Ctrl-click or middle-click opens a new tab instead. The campaign's name at the top picks another campaign.
+- When the campaign shown isn't live, the bar says **not live: players can't see this**, and **point here** and **view as** are off.
+- **All Books** holds the campaign's books, one sub-tab each. Its first sub-tab, **all books** (when a campaign has two or more books), puts every book in one reader: one search across all of them, and notes and favourites that show in each book too.
+- Switching between the dashboard, the referee view and Duckling always stays in the same tab.
 
 ### Templates
 
@@ -124,7 +140,7 @@ A players' page's **info** has **Who can see it**:
 - **every player** (the default), or **only these players**: tick their names. Ticking nobody keeps it for the referee alone.
 - **hidden until I reveal it**: no player sees it, not even its name, while you prepare it. **reveal** on its row (or unticking it) shows it to whoever is chosen above.
 
-To check what a player sees, open the player view on the host computer and use **view as** to see exactly what that player's device shows.
+To check what a player sees, use **view as** in the referee view (while the campaign is live) to see exactly what that player's device shows.
 
 Players are never told that a page is hidden, or meant for someone else: it simply isn't there for them, and asking for it by its address gets "not found". When a page is revealed (or added) while they watch, players get a note with a button to open it, and its tab gets a dot until they do. **point here** asks every player who can see a page to look at it now; their device asks them first.
 
@@ -166,14 +182,28 @@ Choosing a name is an honour system, not a login: anyone can pick any name. It k
 
 ### Display settings
 
-The UI is a terminal-style layout in the [Catppuccin](https://catppuccin.com) palette. **display** (the gear icon) in the top bar sets four things, and each device remembers its own choice:
+The UI is a terminal-style layout in the [Catppuccin](https://catppuccin.com) palette. **display** (the gear icon) in the top bar sets five things, and each device remembers its own choice:
 
 - **Colour theme:** **Auto** (Latte when the device is in light mode, Mocha in dark mode), **Latte**, **Frappé**, **Macchiato** or **Mocha**.
 - **Font:** JetBrains Mono (the default), **Atkinson Hyperlegible Mono** or **Atkinson Hyperlegible**, both designed for readers with low vision, **OpenDyslexic** for dyslexic readers, or the device's own font.
+- **Text size:** headings, subheadings, body text and small text, each on its own, from 85% to 150%.
 - **Buttons show:** icons and text, icons only (names appear on hover and are read out by screen readers), or text only.
 - **Animations:** retro CRT effects (popups switch on like an old monitor, switching between the player view and the referee's dashboard changes channel, and sessions boot up and shut down), **Reduced** (quick fades) or **Off**. **Auto**, the default, uses Reduced when the device asks for less motion.
 
 These change MotherGoose itself, Markdown pages, the templates, and any page that asks to follow them (see *Looking like MotherGoose*). Other pages keep their own fonts and colours.
+
+### Books: Duckling
+
+**Duckling** (`/duckling`, the **duckling** button in the dashboard, or **⋯ → make a book** on a PDF's row) turns a big PDF rulebook into a **book**: pages you can read, search and take notes in, on phones too. It runs on the referee's computer, works without the internet, and uses no AI service.
+
+1. **Open** a PDF. Duckling reads it page by page in the browser; nothing is sent anywhere until you save.
+2. **Styles:** every text style found, with the role Duckling guessed (chapter, section, entry title, body, box, ignore…). Changing a role redraws the preview at once.
+3. **Contents:** rename, raise, lower, merge or delete sections, choose each page's **layout** (one column, two columns or cards), and keep each PDF page as **text**, a **link** to the original page (for maps and art) or **ignore** it. Pictures aren't copied into the book: each becomes a link to its page of the original PDF. The original page is beside the preview.
+4. **Save** into a campaign (Duckling makes one if there are none), then **open the book** in the referee view.
+
+**⋯ → edit in Duckling** on a book's row opens it again, with **insert a PDF here** to add a smaller PDF under a heading, marked *added*. Notes and favourites stay attached: editing never changes a section's or paragraph's id.
+
+In the reader, the contents is on the left and the **favourites** on the right (both slide in on phones). Select some words and **add note**: they are underlined, and the note shows on hover or tap. A favourite is **always** (major rules) or **this session** (the next monster), which stay until the referee clears them. **export** saves a page or the favourites as one standalone `.html`, or adds it to the campaign as a players' page. Scanned PDFs need OCR, which Duckling doesn't have yet. [docs/DUCKLING.md](docs/DUCKLING.md) has the details.
 
 ---
 
@@ -285,7 +315,7 @@ web/                 embedded UI, no build step:
   page-theme.js        makes such pages follow the reader's theme and font
   md.css               how Markdown pages look
   jump.js              quick jump (Ctrl+K), in both dashboards
-  prefs.js             display settings: theme, font, icons/text
+  prefs.js             display settings: theme, font, text sizes, icons/text
   icons.svg            Iconoir icon sprite (rebuild with scripts/icons.py)
   sync.js              the live-sync connection, shared by HTML pages and the PDF viewer
   inject.js            the save-and-sync script added to HTML pages (served together with sync.js)

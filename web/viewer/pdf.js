@@ -50,16 +50,28 @@ function fail(msg) {
 // Only pages served by this MotherGoose: never another site.
 const allowed = /^\/s\/[^?#]+$/.test(src);
 if (!allowed) fail('This viewer only opens PDFs from this MotherGoose server.');
-const fileName = (() => { try { return decodeURIComponent(src.split('/').pop()); } catch (e) { return src.split('/').pop(); } })();
+// A book's original PDF (/s/…/<book>.duck/source.pdf, for "original page")
+// is read-only: no fields, nothing saved, no /ws/file.
+const inBook = /\.duck\//i.test(src);
+const fileName = (() => {
+  const name = inBook ? src.split('/').slice(-2)[0] : src.split('/').pop();
+  try { return decodeURIComponent(name); } catch (e) { return name; }
+})();
+const startPage = parseInt((location.hash.match(/page=(\d+)/) || [])[1], 10) || 1;
+// The book reader showing this PDF in place of its text moves it to a page.
+addEventListener('message', (e) => { if (e.origin === location.origin && e.source === window.parent && e.data && e.data.mg === 'page' && pagesEl.getClientRects().length) go(e.data.page); });   // hidden again already: nothing to scroll
 $('name').textContent = fileName;
 const standalone = window.top === window;
+// In the book reader, in place of its text, "fit" shows the whole page, so it reads like the book's page it stands for.
+const fitPage = inBook && !standalone;
+if (fitPage) $('fit').title = 'Fit the whole page (0)';
 if (standalone) document.body.classList.add('standalone'); // the shell's tab already names it
 document.title = fileName + ' · MotherGoose';
 
 // Session, scope and file for /ws/file come from src: /s/<session>/<scope>/<file>.
 const cfg = (() => {
   const parts = src.slice(3).split('/');
-  if (!allowed || parts.length !== 3) return null;
+  if (!allowed || inBook || parts.length !== 3) return null;
   try {
     return { session: decodeURIComponent(parts[0]), scope: decodeURIComponent(parts[1]), file: decodeURIComponent(parts[2]) };
   } catch (e) { return null; }
@@ -68,7 +80,7 @@ const cfg = (() => {
 let doc = null;
 let viewer = null;
 let zoom = 'fit';   // 'fit' or a factor of the page's natural size (CSS px per point)
-let pageW = 612;    // natural width, in points, of the page used for "fit"
+let pageW = 612, pageH = 792;   // natural size, in points, of the page used for "fit"
 
 // ---- notes (XFA warning, export done) ------------------------------------------
 
@@ -87,7 +99,10 @@ $('noteClose').onclick = () => { $('note').hidden = true; };
 
 function fitScale() {
   const avail = Math.max(120, pagesEl.clientWidth - (innerWidth > 560 ? 48 : 16));
-  return Math.min(avail / pageW, FIT_MAX);
+  const s = Math.min(avail / pageW, FIT_MAX);
+  if (!fitPage) return s;
+  // Above the toolbar, which floats over the bottom of the pages.
+  return Math.min(s, Math.max(60, pagesEl.clientHeight - document.querySelector('.vtools').offsetHeight - 44) / pageH);
 }
 const scaleNow = () => (zoom === 'fit' ? fitScale() : zoom);
 
@@ -205,7 +220,7 @@ pagesEl.addEventListener('touchend', (e) => {
 $('vmore').onclick = () => popMenu($('vmore'), [
   { label: 'zoom in', icon: 'zoom-in', run: () => stepZoom(1) },
   { label: 'zoom out', icon: 'zoom-out', run: () => stepZoom(-1) },
-  { label: 'fit to width', icon: 'fit', run: () => setZoom('fit') },
+  { label: fitPage ? 'fit the whole page' : 'fit to width', icon: 'fit', run: () => setZoom('fit') },
   ...(fields.size ? ['-', { label: 'export filled', icon: 'export', run: () => exportFilled() }] : [])
 ], { above: true, label: 'More' });
 
@@ -669,11 +684,11 @@ async function main() {
     return;
   }
   $('count').textContent = doc.numPages;
-  pageW = (await doc.getPage(1)).getViewport({ scale: 1 }).width;
+  ({ width: pageW, height: pageH } = (await doc.getPage(1)).getViewport({ scale: 1 }));
 
   const [objs, hasJS, meta] = await Promise.all([doc.getFieldObjects(), doc.hasJSActions(), doc.getMetadata().catch(() => null)]);
   storage = doc.annotationStorage;
-  indexFields(objs);
+  if (!inBook) indexFields(objs);
   jsMode = hasJS && fields.size > 0;
   for (const f of fields.values()) known[f.key] = read(f);
   if (fields.size) {
@@ -746,7 +761,7 @@ async function main() {
     eventBus,
     linkService,
     scriptingManager: scripting,
-    annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS,
+    annotationMode: inBook ? pdfjsLib.AnnotationMode.ENABLE : pdfjsLib.AnnotationMode.ENABLE_FORMS,
     annotationEditorMode: pdfjsLib.AnnotationEditorType.DISABLE,
     textLayerMode: 1,                // the text layer: search highlights, and text can be selected
     findController,
@@ -757,7 +772,11 @@ async function main() {
   linkService.setViewer(viewer);
   scripting.setViewer(viewer);
 
-  eventBus.on('pagesinit', () => { applyZoom(); pagesEl.scrollTop = 0; }); // keep the top margin in view
+  eventBus.on('pagesinit', () => {
+    applyZoom();
+    if (startPage > 1) go(startPage);
+    else pagesEl.scrollTop = 0; // keep the top margin in view
+  });
   eventBus.on('pagechanging', ({ pageNumber }) => {
     if (document.activeElement !== $('page')) $('page').value = pageNumber;
   });

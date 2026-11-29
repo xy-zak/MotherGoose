@@ -11,7 +11,7 @@ import {
   $, ago, agoText, allTags, api, attempt, chips, confirmDialog, enc, hasTags, savedTags, saveList, tagToggles, toggleTag,
   aboutOverlay, campaignTitle, esc, fitBar, ic, keysList, kindTag, listenEvents, overlay,
   isHidden, perPlayerTag, SCOPE, shortcutAllowed, size, titleOf, toast, uiBtn,
-  viewUrl, visTags, withIcon
+  refereeUrl, visTags, withIcon
 } from '/_mg/ui.js';
 import { A, app, fileCount, livePort, MAX_PLAYERS, playersBase } from './state.js';
 import { tourRunning } from '/_mg/tour.js';
@@ -161,7 +161,9 @@ function fileRow(s, f, filter) {
     ' aria-label="' + esc(titleOf(f)) + ' (Alt+↑/↓ to move it)"' +
     (filter && filter.length && !hasTags(f, filter) ? ' hidden' : '') + '>' +
     '<span class="kindcol">' + kindTag(f.kind) + '</span>' +
-    '<div class="what"><div class="title">' + esc(titleOf(f)) + '</div>' +
+    // The title and open are links to the page in the referee view, in this
+    // tab (Ctrl-click or middle-click for a new one); so is a click on the card.
+    '<div class="what"><a class="title" href="' + refereeUrl(s.id, f) + '" data-switch="players" draggable="false" title="Open in the referee view">' + esc(titleOf(f)) + '</a>' +
       (f.description ? '<div class="desc" title="' + esc(f.description) + '">' + esc(f.description.split('\n')[0]) + '</div>' : '') +
       '<div class="sub"><span class="fname" title="' + esc(f.name) + '">' + esc(f.name) + '</span><span>·</span><span>' + size(f.size) + '</span><span>·</span>' +
       '<span>' + esc(ago(f.modified)) + '</span>' + (f.hasState && !f.perPlayer ? '<span class="mg-tag filled">filled in</span>' : '') +
@@ -177,7 +179,7 @@ function fileRow(s, f, filter) {
             (isHidden(f) ? 'Reveal: players it\'s for see it (you get a moment to undo)' : 'Hide from every player until you reveal it') + '">' +
             withIcon(isHidden(f) ? 'view' : 'hidden', isHidden(f) ? 'reveal' : 'hide') + '</button>'
         : '') +
-      '<a class="mg-btn small compact" href="' + viewUrl(s.id, f, '', '', true) + '" target="_blank" rel="noopener" title="' + (f.perPlayer ? 'Open the starting copy on its own (players\' copies are under info)' : 'Open on its own') + '">' + withIcon('open', 'open') + '</a>' +
+      '<a class="mg-btn small compact" href="' + refereeUrl(s.id, f) + '" data-switch="players" draggable="false" title="' + (f.perPlayer ? 'Open the starting copy in the referee view (players\' copies are under info)' : 'Open in the referee view') + '">' + withIcon('open', 'open') + '</a>' +
       '<button class="mg-btn small compact" data-act="file-info" title="Info: details, who sees it, copies">' + withIcon('info', 'info') + '</button>' +
       '<button class="mg-btn small compact quiet" data-act="row-menu" aria-haspopup="menu" title="More: point here, move, clear, delete">' + withIcon('more', 'more') + '</button>' +
     '</div></div>';
@@ -206,7 +208,7 @@ function column(s, scope, filter) {
       '<button class="mg-btn small ' + sc.cls + '" data-act="pick" data-scope="' + scope + '" title="Add a template or a file for the ' + sc.label + (scope === 'shared' ? ' (u)' : '') + '">' + withIcon('add', 'add') + '</button></span></div>' +
     '<div class="files">' + (files.length ? files.map((f) => fileRow(s, f, filter)).join('') : '<p class="none">No pages yet: use add for a template or a file, or drop files here.</p>') +
       (files.length && !shown ? '<p class="none filtered">No pages here have ' + (filter.length > 1 ? 'all those tags' : 'that tag') + '.</p>' : '') + '</div>' +
-    '<div class="drop">' + ic('upload') + ' drop <b>.html .md .pdf .png .jpg</b> here' + (scope === 'gm' ? ': only this computer sees them' : ': every player sees them') +
+    '<div class="drop">' + ic('upload') + ' drop <b>.html .md .pdf .png .jpg .duck</b> here' + (scope === 'gm' ? ': only this computer sees them' : ': every player sees them') +
       (files.length ? '<br><span class="mg-muted">drag pages to reorder them, or onto the other column</span>' : '') + '</div>' +
     '</section>';
 }
@@ -306,6 +308,9 @@ async function helpOverlay() {
 // ---- actions -----------------------------------------------------------------------
 
 document.addEventListener('click', attempt(async (e) => {
+  // A click on a page's card, outside its buttons and links, opens it like its title.
+  const card = !e.defaultPrevented && e.target.closest('.file');
+  if (card && !tourRunning() && !e.target.closest('a, button, input, label') && !String(getSelection())) { card.querySelector('a.title').click(); return; }
   const btn = e.target.closest('[data-act]');
   if (!btn || btn.closest('dialog')) return;
   e.preventDefault();
@@ -381,7 +386,9 @@ async function addChooser(scope) {
     title: 'Add a page for the ' + SCOPE[scope].label, icon: 'add',
     body: '<div class="mg-opts add-choice">' +
       opt('template', 'template', 'template', 'a ready-made page: character sheet, notes, tracker, turn order, clocks, party loot or a handout') +
-      opt('file', 'upload', 'file', 'from this computer: .html, .md, .pdf, .png or .jpg. You can also drop files on the column.') + '</div>',
+      opt('file', 'upload', 'file', 'from this computer: .html, .md, .pdf, .png, .jpg or a book (.duck). You can also drop files on the column.') +
+      '<a class="mg-opt add-opt" href="/duckling?session=' + enc(A.current.id) + '" data-switch="duckling">' + ic('kind-book') +
+        '<span class="txt"><span class="name">book from a PDF</span><span class="hint">turn a PDF rulebook into a book you can read, search and share, in Duckling</span></span></a>' + '</div>',
     actions: [{ label: 'cancel', value: null, kind: 'quiet', icon: 'close' }],
     onOpen: (d) => {
       d.querySelector('[data-add]').focus();
@@ -497,6 +504,8 @@ function drawHead() {
   seg.title = live ? 'The live campaign: ' + live.name + ' (open it)' : 'No campaign is live';
   seg.innerHTML = live ? campaignTitle(live.name, live.gameType) : '<span class="label mg-muted">nothing live</span>';
   $('liveTag').hidden = !live;
+  // The referee view opens on the campaign open here, live or not.
+  $('refView').href = A.current ? refereeUrl(A.current.id) : '/';
   fitHead();
 }
 app.route = route;

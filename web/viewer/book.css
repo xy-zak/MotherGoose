@@ -1,0 +1,201 @@
+/* The book reader's own pieces (the book's content is in /_mg/book.css; the
+   toolbar, search bar and side panels build on the viewers' own, viewer.css).
+   Wide screens: contents on the left, the page, favourites on the right.
+   Below 900px both sides slide in over the page. */
+.bookv { --bk-l: 280px; --bk-r: 250px; }
+.bookv .pages { left: var(--bk-l); right: var(--bk-r); background: var(--bg); padding: 0 0 64px; }
+.bookv .book { min-height: 50%; }
+/* The toolbar spans the page: previous at its left end, next at its right
+   (named after their pages), the tools between. */
+.bookv .vtools.bk {
+  left: calc(var(--bk-l) + max(10px, env(safe-area-inset-left))); right: calc(var(--bk-r) + max(10px, env(safe-area-inset-right)));
+  transform: none; opacity: 1; background: var(--deep);
+}
+/* The original PDF, over the page column; book.js sets its height to end at the toolbar. */
+.bk-pdf { position: absolute; top: 0; left: var(--bk-l); z-index: 1; width: calc(100% - var(--bk-l) - var(--bk-r)); border: 0; background: var(--deep); }
+.bk-pdf[hidden] { display: none; }
+.vtools.bk .bk-step { flex: 1 1 0; min-width: 0; justify-content: flex-start; }
+.vtools.bk .bk-step.next { justify-content: flex-end; }
+.vtools.bk .bk-step .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtools.bk .bk-step .mg-i { flex: none; }
+.bookv .vfind, .bookv .bk-results { right: calc(var(--bk-r) + max(10px, env(safe-area-inset-right))); }
+
+/* The two sides: always shown on wide screens. */
+.bk-side { width: var(--bk-l); }
+.bk-side.right { left: auto; right: 0; width: var(--bk-r); border-right: 0; border-left: 1px solid var(--line-strong); }
+.bk-close, .vtools .bk-narrow { display: none; }
+
+/* Above the page: where it is in the book. */
+.bk-nav { max-width: 130ch; margin: 0 auto; padding: 0 18px; display: flex; align-items: center; gap: 8px; }
+.pages:has(.book > section[data-layout="one"]) .bk-nav { max-width: 90ch; }
+.bk-nav.top { padding-top: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.bk-crumbs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; font-size: var(--fs-small); color: var(--muted); }
+.bk-crumbs li { display: inline-flex; align-items: center; gap: 4px; }
+.bk-crumbs li + li::before { content: "›"; margin: 0 .5em; }
+.bk-crumbs [aria-current] { color: var(--text); font-weight: 700; }
+.bk-link { padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.bk-link:hover { color: var(--accent); }
+.book .bk-sub { list-style: none; padding: 0; }
+
+/* A new page slides in from the side of the book it is on (book.js), as a
+   quick scroll would bring it; with less animation it only fades in. */
+/* A new page rolls in from the side of the book it is on, like a CRT
+   slipping its vertical hold for a moment: skewed, over-bright, a flicker,
+   with scanlines (as the popups have) fading off it. */
+@keyframes bk-roll-next {
+  0%   { transform: translateY(56px) skewX(-2deg); filter: brightness(1.9) contrast(1.2) saturate(.5); opacity: .35; }
+  40%  { transform: translateY(-4px); filter: brightness(.8); opacity: 1; }
+  65%  { transform: translateY(1px); filter: brightness(1.2); }
+  82%  { filter: brightness(.95); }
+  100% { transform: none; filter: none; }
+}
+@keyframes bk-roll-prev {
+  0%   { transform: translateY(-56px) skewX(2deg); filter: brightness(1.9) contrast(1.2) saturate(.5); opacity: .35; }
+  40%  { transform: translateY(4px); filter: brightness(.8); opacity: 1; }
+  65%  { transform: translateY(-1px); filter: brightness(1.2); }
+  82%  { filter: brightness(.95); }
+  100% { transform: none; filter: none; }
+}
+.bookv .book { position: relative; }
+:root[data-anim="full"] .book.bk-in-next { animation: bk-roll-next 280ms cubic-bezier(.2, .7, .3, 1); }
+:root[data-anim="full"] .book.bk-in-prev { animation: bk-roll-prev 280ms cubic-bezier(.2, .7, .3, 1); }
+:root[data-anim="full"] .book:is(.bk-in-next, .bk-in-prev)::before {
+  content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--deep) 55%, transparent) 0 1px, transparent 1px 3px);
+  animation: mg-crt-lines 320ms linear both;
+}
+/* theme.css stops every animation when reduced; these fades are let through. */
+:root[data-anim="reduced"] .book:is(.bk-in-next, .bk-in-prev), :root[data-anim="reduced"] .bk-on { animation: mg-fade-in 140ms ease-out both !important; }
+/* The text and the original PDF change channel (book.js, channel). */
+:root[data-anim="full"] .bk-off { animation: mg-crt-off 200ms cubic-bezier(.6, 0, .8, .4) both; pointer-events: none; }
+:root[data-anim="full"] .bk-on { animation: mg-crt-on 460ms cubic-bezier(.2, .7, .3, 1) both; }
+body.bk-switching { background: var(--screen-off); }
+.mg-static.bk-static { position: absolute; inset: 0 var(--bk-r) 0 var(--bk-l); z-index: 2; animation: mg-static 140ms steps(1) infinite, mg-fade-out 180ms 140ms ease-in both; }
+
+/* The title page the reader makes for every book. */
+.book .bk-title { padding: 8vh 0 2em; }
+.bk-title .mg-eyebrow { display: flex; align-items: center; gap: 8px; margin: 0 0 .6em; }
+.book .bk-title h1 { margin: 0 0 .2em; font-size: calc(2.2em * var(--sz-heading, 1) / var(--sz-body, 1)); border: 0; padding: 0; }
+.bk-title .bk-file { margin: 0 0 1.5em; color: var(--muted); font-size: var(--fs-small); }
+.bk-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 2em; }
+.bk-facts > div { padding: .45em .75em; border: 1px solid var(--line); }
+.bk-facts dt { font-size: var(--fs-small); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.bk-facts dd { margin: 0; display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.bk-chapters { margin: 0; padding-left: 2.2em; }
+.bk-chapters li + li { margin-top: .3em; }
+
+/* Contents: three clearly different levels. Chapters in small capitals,
+   bold and larger; sections plain; sub-sections indented, smaller and muted,
+   on a guide line. ▸ ▾ open and close a branch. */
+.bk-toc { padding: 4px 0 12px; }
+.bk-toc ul, .voutline .bk-toc ul ul { list-style: none; margin: 0; padding: 0; border: 0; }
+.bk-toc .row { display: flex; align-items: flex-start; }
+.bk-toc .tw {
+  flex: none; align-self: stretch; width: 22px; padding: 3px 0 0; font: inherit; font-size: var(--fs-title);
+  color: var(--muted); background: none; border: 0; cursor: pointer;
+}
+.bk-toc button.tw:hover, .bk-toc button.tw:focus-visible { color: var(--accent); outline: none; background: var(--surface); }
+.voutline .bk-toc .item { flex: 1; min-width: 0; padding-left: 2px; }
+.bk-toc .d0 { margin-top: 6px; }
+.bk-toc .d0 > .row .item { font-size: var(--fs-title); font-weight: 700; }
+.voutline .bk-toc .d0 > ul { padding-left: 10px; }
+.bk-toc .d2 { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--line-strong); }
+.bk-toc .d2 > .row .item { font-size: var(--fs-small); color: var(--muted); }
+/* The current page (here and in favourites): a thin frame all round and a fill. */
+.bk-toc .item[aria-current], .bk-favs .item[aria-current] { color: var(--accent); font-weight: 700; box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.bk-toc .item.book { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
+.bk-books > li + li { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.voutline .bk-books > li > ul { padding-left: 8px; }
+
+/* Favourites: always, then this session. */
+.bk-favs { padding-bottom: 12px; }
+.bk-fgroup + .bk-fgroup { margin-top: 10px; border-top: 1px solid var(--line-strong); }
+.bk-fhead { display: flex; align-items: center; justify-content: space-between; min-height: var(--btn-h); padding: 8px 6px 2px 10px; }
+.bk-fhead h2 { margin: 0; font-size: var(--fs-small); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.bk-fbook { display: flex; align-items: center; gap: 6px; margin: 4px 10px 0; font-size: var(--fs-small); }
+.bk-favs ul { list-style: none; margin: 0; padding: 0; }
+.voutline .bk-favs .item { display: grid; gap: 1px; -webkit-line-clamp: unset; }
+.bk-favs .item .where { font-size: var(--fs-small); color: var(--muted); }
+.bk-fhead h2, .bk-favs .item .t { display: flex; align-items: center; gap: 6px; }
+.bk-favs .item .t .mg-i { flex: none; }
+/* The two kinds: a filled yellow star, a dashed pink one (book.css). */
+.bk-favs .always h2 .mg-i { color: var(--fav-ink); fill: var(--fav); }
+.bk-favs .session h2 .mg-i { color: var(--fav-s-ink); }
+.bk-favs .bk-empty .mg-i { vertical-align: -2px; }
+
+/* Beside each heading: the star and the "⋯" menu. */
+.book .bk-acts { float: right; display: inline-flex; gap: 2px; margin: -2px 0 0 8px; font-size: var(--fs-body); font-weight: 400; font-variant: normal; }
+.book .bk-acts .mg-btn { color: var(--muted); }
+.bk-star.on { box-shadow: inset 0 0 0 1px currentColor; background: color-mix(in srgb, currentColor 12%, transparent); }
+.bk-star.always.on { color: var(--fav-ink) !important; }
+.bk-star.always.on .mg-i { fill: var(--fav); }
+.bk-star.session.on { color: var(--fav-s-ink) !important; }
+
+/* Notes: "add note" by a tapped block or selected words, and the note itself. */
+.bk-noteadd { position: fixed; z-index: var(--z-viewer-tools); box-shadow: 0 0 0 1px var(--accent); }
+.bk-pop {
+  position: fixed; z-index: var(--z-viewer-panel); margin: 0;
+  width: max-content; max-width: min(360px, calc(100vw - 8px)); max-height: 50vh; overflow: auto;
+  padding: 6px 10px; font-size: var(--fs-body); color: var(--text);
+  background: color-mix(in srgb, var(--ctp-teal) 8%, var(--bg)); border: 1px solid var(--ctp-teal);
+}
+.bk-pop[hidden] { display: none; }
+.bk-pop .txt { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bk-pop .n + .n { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.bk-pop .acts { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+
+/* Search results, and a block reached from one (or from a note), flashed. */
+.bk-results {
+  position: fixed; z-index: var(--z-viewer-panel);
+  top: calc(max(10px, env(safe-area-inset-top)) + var(--btn-h-small) + 12px);
+  width: min(440px, calc(100vw - 20px)); max-height: min(60vh, 560px); overflow: auto;
+  background: var(--bg); border: 1px solid var(--line-strong); font-size: var(--fs-body);
+}
+.bk-results[hidden] { display: none; }
+.bk-hit {
+  display: grid; gap: 2px; width: 100%; padding: 6px 10px; text-align: left;
+  font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.bk-hit:hover, .bk-hit:focus-visible { background: var(--surface); outline: none; }
+.bk-hit[aria-current] { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bk-hit .where, .bk-notes .where { display: flex; align-items: center; gap: 4px; font-size: var(--fs-small); font-weight: 700; color: var(--accent); }
+.bk-hit .snip { font-size: var(--fs-small); color: var(--muted); }
+.bk-hit mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+@keyframes bk-flash { from { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+.book .bk-flash { animation: bk-flash 2s ease-out; }
+:root[data-anim="off"] .book .bk-flash { animation: none; outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Every note (the notes popup). */
+.bk-notes ul { list-style: none; margin: 0; padding: 0; }
+.bk-notes .item {
+  display: grid; gap: 2px; width: 100%; padding: 6px 8px; text-align: left;
+  font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.bk-notes .item:hover, .bk-notes .item:focus-visible { background: var(--surface); outline: none; }
+.bk-notes .q { font-size: var(--fs-small); color: var(--muted); font-style: italic; }
+.bk-notes .txt { white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.bk-empty { padding: 12px; color: var(--muted); }
+.bk-p { margin-left: calc(var(--check) + 17px); }
+.bk-p:has(input:disabled) { opacity: .5; }
+
+@media (max-width: 900px) {
+  .bookv { --bk-l: 0px; --bk-r: 0px; }
+  .bk-side, .bk-side.right {
+    width: min(320px, 85vw); visibility: hidden;
+    transform: translateX(-100%); transition: transform .2s ease, visibility .2s;
+  }
+  .bk-side.right { transform: translateX(100%); }
+  .bk-side.open { visibility: visible; transform: none; }
+  .bk-close, .vtools .bk-narrow { display: inline-flex; }
+  .bk-favs .bk-fhead:first-child { padding-top: 4px; }
+}
+@media (max-width: 560px) {
+  /* The whole width, so the buttons fit on one line (they wrap if text was asked for). */
+  .vtools.bk .vsep, .vtools.bk .lbl { display: none; }
+  /* Too narrow for page names beside the tools: previous and next get a row of their own, above them. */
+  .vtools.bk { flex-wrap: wrap; justify-content: space-around; }
+  .vtools.bk .bk-step { order: -1; flex: 1 1 calc(50% - 4px); }
+  .bookv .pages { padding-bottom: 100px; }
+  .standalone .vtools.bk .vname { display: none; }
+  .bk-nav { padding: 0 12px; }
+}

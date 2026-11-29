@@ -4,6 +4,7 @@ package store
 import (
 	"bytes"
 
+	"mothergoose/internal/book"
 	"mothergoose/internal/pages"
 
 	"bufio"
@@ -85,7 +86,7 @@ func CleanFileName(n string) (string, error) {
 	n = unsafeChars.ReplaceAllString(n, "-")
 	n = strings.TrimLeft(strings.TrimSpace(n), ".")
 	if !isPage(n) {
-		return "", fmt.Errorf("%w: only .html, .md, .pdf, .png and .jpg files can be added (got %q)", ErrInvalid, n)
+		return "", fmt.Errorf("%w: only .html, .md, .pdf, .png, .jpg and .duck files can be added (got %q)", ErrInvalid, n)
 	}
 	if !validName(n) {
 		return "", fmt.Errorf("%w: bad file name %q", ErrInvalid, n)
@@ -245,13 +246,13 @@ func (s *Store) FreeName(id, name string) (string, error) {
 // SaveFile writes an uploaded file. An existing file with the same name is
 // replaced but its saved state is kept. Returns the cleaned name.
 func (s *Store) SaveFile(id string, sc Scope, name string, r io.Reader) (string, error) {
-	name, _, err := s.SavePage(id, sc, name, r)
+	name, _, err := s.SavePage(id, sc, name, r, false)
 	return name, err
 }
 
 // SavePage is SaveFile, also returning what checking an HTML or Markdown
 // page found (CheckPage): one that loads files from beside it is refused.
-func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader) (string, pages.Report, error) {
+func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader, hide bool) (string, pages.Report, error) {
 	var rep pages.Report
 	name, err := CleanFileName(name)
 	if err != nil {
@@ -261,14 +262,8 @@ func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader) (string,
 	if err != nil {
 		return "", rep, err
 	}
-	other := GM
-	if sc == GM {
-		other = Shared
-	}
-	if op, _ := s.filePath(id, other, name); op != "" {
-		if _, err := os.Stat(op); err == nil {
-			return "", rep, fmt.Errorf("%q %w in the %s pages", name, ErrExists, other.Label())
-		}
+	if err := s.notOnOtherSide(id, sc, name); err != nil {
+		return "", rep, err
 	}
 	kind, _ := KindOf(name)
 	br := bufio.NewReaderSize(r, 1024)
@@ -295,7 +290,132 @@ func (s *Store) SavePage(id string, sc Scope, name string, r io.Reader) (string,
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", rep, err
 	}
-	return name, rep, writeAtomicFrom(p, body)
+	hide = hide && sc == Shared && !s.Exists(id, sc, name)
+	check := func(f *os.File) error {
+		if kind == KindBook {
+			if err := checkBook(name, f); err != nil {
+				return err
+			}
+		}
+		if hide {
+			return s.setHidden(id, name, true)
+		}
+		return nil
+	}
+	return name, rep, s.arrived(id, name, hide, writeAtomicWith(p, copyFrom(body), check))
+}
+
+// arrived undoes hiding a new page whose file never arrived, passing err on.
+func (s *Store) arrived(id, name string, hide bool, err error) error {
+	if err != nil && hide {
+		s.setHidden(id, name, false)
+	}
+	return err
+}
+
+// notOnOtherSide refuses a name the other side of the campaign already uses.
+func (s *Store) notOnOtherSide(id string, sc Scope, name string) error {
+	other := GM
+	if sc == GM {
+		other = Shared
+	}
+	if s.Exists(id, other, name) {
+		return fmt.Errorf("%q %w in the %s pages", name, ErrExists, other.Label())
+	}
+	return nil
+}
+
+// SaveBook writes a book from its parts (internal/book): a new one, or one
+// replacing the book of that name, keeping its entries and details as
+// uploading a page again does. keep names parts of the book already there to
+// copy across unchanged. It returns the cleaned name and whether a book was
+// replaced.
+func (s *Store) SaveBook(id string, sc Scope, name string, parts []book.Part, keep []string, hide bool) (string, bool, error) {
+	name, err := CleanFileName(name)
+	if err != nil {
+		return "", false, err
+	}
+	if kindOrEmpty(name) != KindBook {
+		return "", false, fmt.Errorf("%w: a book's file name ends in .duck (got %q)", ErrInvalid, name)
+	}
+	p, err := s.filePath(id, sc, name)
+	if err != nil {
+		return "", false, err
+	}
+	if err := s.notOnOtherSide(id, sc, name); err != nil {
+		return "", false, err
+	}
+	var old *book.Book
+	f, err := os.Open(p)
+	replaced := err == nil
+	if replaced {
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil {
+			return "", false, err
+		}
+		if old, err = book.Open(f, fi.Size()); err != nil && len(keep) > 0 {
+			return "", false, fmt.Errorf("%w: %q %v, so nothing in it can be kept", ErrInvalid, name, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", false, err
+	} else if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return "", false, err
+	}
+	write := func(w io.Writer) error {
+		if err := book.Write(w, old, parts, keep); err != nil {
+			return fmt.Errorf("%w: %q %v", ErrInvalid, name, err)
+		}
+		return nil
+	}
+	hide = hide && sc == Shared && !replaced
+	check := func(tmp *os.File) error {
+		if f != nil {
+			f.Close() // Windows can't replace a file that is still open
+		}
+		if err := checkBook(name, tmp); err != nil {
+			return err
+		}
+		if hide {
+			return s.setHidden(id, name, true)
+		}
+		return nil
+	}
+	return name, replaced, s.arrived(id, name, hide, writeAtomicWith(p, write, check))
+}
+
+// BookPart is one part of a book, open for serving.
+type BookPart struct {
+	io.ReadSeeker
+	Modified time.Time
+	f        *os.File
+}
+
+func (p *BookPart) Close() error { return p.f.Close() }
+
+// OpenBookPart opens one part of a book (book.html, an image or source.pdf).
+// The parts are the same for everyone: a player's notes are entries.
+func (s *Store) OpenBookPart(id string, sc Scope, name, part string) (*BookPart, error) {
+	if kindOrEmpty(name) != KindBook {
+		return nil, fmt.Errorf("file %q isn't a book: %w", name, ErrNotFound)
+	}
+	f, fi, err := s.OpenFile(id, sc, name)
+	if err != nil {
+		return nil, err
+	}
+	b, err := book.Open(f, fi.Size())
+	var rs io.ReadSeeker
+	if err == nil {
+		rs, _, err = b.Part(part)
+	}
+	if err != nil {
+		f.Close()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%q in %q: %w", part, name, ErrNotFound)
+		}
+		return nil, fmt.Errorf("%w: %q %v", ErrInvalid, name, err)
+	}
+	return &BookPart{ReadSeeker: rs, Modified: fi.ModTime(), f: f}, nil
 }
 
 // capReader fails with err once more than left bytes would be read, so an
@@ -344,8 +464,9 @@ func (s *Store) OpenFile(id string, sc Scope, name string) (*os.File, os.FileInf
 }
 
 // MoveFile moves and/or renames a file, carrying its state and every
-// player's copy of it along.
-func (s *Store) MoveFile(id string, sc Scope, name string, toScope Scope, toName string) error {
+// player's copy of it along. With hide, a page arriving on the players' side
+// is hidden before it appears there.
+func (s *Store) MoveFile(id string, sc Scope, name string, toScope Scope, toName string, hide bool) error {
 	from, err := s.filePath(id, sc, name)
 	if err != nil {
 		return err
@@ -378,10 +499,17 @@ func (s *Store) MoveFile(id string, sc Scope, name string, toScope Scope, toName
 			}
 		}
 	}
+	hide = hide && toScope == Shared
+	// The details go first, so the page never appears under its new name
+	// without them: a hidden or restricted page would show to everyone.
+	s.movePageMeta(id, sc, name, toScope, toName, hide)
 	if err := s.moveFileLocked(id, sc, name, toScope, toName, from, to); err != nil {
+		s.movePageMeta(id, toScope, toName, sc, name, false)
+		if hide {
+			s.setHidden(id, name, false)
+		}
 		return err
 	}
-	s.movePageMeta(id, sc, name, toScope, toName)
 	return nil
 }
 

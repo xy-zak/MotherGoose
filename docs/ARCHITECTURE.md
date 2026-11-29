@@ -44,14 +44,16 @@ flowchart TB
       fsu["fsutil.go<br/>atomic writes · broken files kept aside"]
     end
     pg["internal/pages<br/>Markdown to HTML · the self-contained check"]
+    bk["internal/book<br/>.duck files: read · check · write"]
     fw["internal/firewall<br/>does the firewall let players in? · let them in (pkexec)"]
     webfs["web (embed.FS)"]
   end
   disk[("data/")]
   subgraph browser["Browsers"]
     adminui["Referee dashboard<br/>web/admin"]
-    shellui["Player view<br/>web/shell"]
-    viewers["PDF and image viewers<br/>web/viewer"]
+    shellui["Player view, referee view on the host<br/>web/shell"]
+    viewers["PDF, image and book viewers<br/>web/viewer"]
+    duck["Duckling<br/>web/duckling"]
     game["Game pages<br/>+ sync.js and inject.js"]
   end
 
@@ -67,9 +69,10 @@ flowchart TB
   notify --> hub
   pages --> webfs
   pages & store --> pg
+  api & pages & store --> bk
   api & main --> fw
   store --> fsu --> disk
-  adminui & shellui -- "fetch /api" --> api
+  adminui & shellui & duck -- "fetch /api" --> api
   adminui & shellui -- "/ws/events" --> ws
   viewers & game -- "/ws/file" --> ws
   shellui -- "iframes" --> viewers & game
@@ -77,7 +80,7 @@ flowchart TB
 
 The dependency rules are these:
 
-- **`cmd` → `server` → `store`, and both → `pages`; `cmd` and `server` → `firewall`. Nothing goes the other way.** `internal/firewall` reads the firewall's settings (ufw's files, firewalld's `firewall-cmd`) and changes them only through `pkexec`, which asks the referee for their password; every value in that command comes from the check, never from a request. `internal/pages` works on bytes in memory only (Markdown in, HTML and reports out): no files, no HTTP, nothing of MotherGoose's own. The store imports neither `net/http` nor WebSockets. The server never opens a file in the data folder itself: it has no `os.Open`, `os.ReadDir` or `filepath` of its own, and asks the store instead. The only file it reads directly is from the embedded `web.FS`.
+- **`cmd` → `server` → `store`, and both → `pages` and `book`; `cmd` and `server` → `firewall`. Nothing goes the other way.** `internal/firewall` reads the firewall's settings (ufw's files, firewalld's `firewall-cmd`) and changes them only through `pkexec`, which asks the referee for their password; every value in that command comes from the check, never from a request. `internal/pages` works on bytes in memory only (Markdown in, HTML and reports out): no files, no HTTP, nothing of MotherGoose's own. `internal/book` is the same for books: it reads, checks and writes `.duck` zips from readers and writers, and the browser never handles a zip. The store imports neither `net/http` nor WebSockets. The server never opens a file in the data folder itself: it has no `os.Open`, `os.ReadDir` or `filepath` of its own, and asks the store instead. The only file it reads directly is from the embedded `web.FS`.
 - **The store tells the server about saved entries through one callback** (`OnEntriesSaved`), registered at startup. The callback must return at once and never call back into the store.
 - **The browser code depends on the server only through HTTP and the two WebSockets.** It has no shared code with Go, so the wire format in NETWORK.md is the contract.
 
@@ -111,6 +114,10 @@ These are the rules the code follows. A change that breaks one should change the
    3. call `s.changed()`
 
    Steps 1 and 2 run under `syncMu` whenever the change touches a page's entries, or whether a page or copy exists (delete, move, reset, the per-player switch, removing a player, deleting a session). An edit arriving over `/ws/file` is checked and stored under the same lock, so it can't land between a delete and its `gone`.
+
+   **Saving a page or a book (upload, Duckling) doesn't take `syncMu`.** It never changes entries or copies (a replaced page keeps them, a new one has none), and writing a large file under the lock would stall every live edit. The only race left is a referee deleting or moving the same page while it saves: the page can come back empty, with its entries still in the trash.
+
+   **A page arriving on the players' side while its campaign is live is hidden before its file appears** (`SavePage`, `SaveBook` and `MoveFile` take `hide`; the server decides). Its details are written first, so no device can see it in between, and a save that fails takes the flag back. For the same reason, a move or rename carries a page's details across before the file.
 6. **`changed()` never sends straight away.** It asks the notifier for an event within 150 ms, and saved entries ask for one at most every 5 s. Every event makes every dashboard refetch, so they're gathered up.
 7. **Typing never waits for the disk.**
    - Entries are kept in memory and saved by a timer. The timer writes while holding `ioMu` but not `mu`.
@@ -144,11 +151,12 @@ These are the rules the code follows. A change that breaks one should change the
 15. **Styles:** `tokens.css` holds the palettes, the semantic tokens and the fonts, with no styles of their own, so pages that ask for the theme (and Markdown pages) can have them too. `theme.css` imports it and holds everything else shared (components, notices, motion). Each page's own layout is in its own stylesheet (`admin/admin.css`, `shell/shell.css`, `viewer/viewer.css`); Markdown pages use `md.css`.
 
     Display settings work as attributes on `<html>`:
-    - `prefs.js` sets `data-theme`, `data-font`, `data-labels`, `data-motion` and `data-anim` before the first paint.
-    - `page-theme.js` sets `data-theme` and `data-font` the same way in pages that follow the theme.
+    - `prefs.js` sets `data-theme`, `data-font`, `data-labels`, `data-motion` and `data-anim` before the first paint, and the text sizes as inline custom properties: `--sz-heading`, `--sz-subheading`, `--sz-body`, `--sz-small` (unitless, absent at 100%; keys `mg-size-*`).
+    - `page-theme.js` sets `data-theme`, `data-font` and the text sizes the same way in pages that follow the theme.
+    - `tokens.css` multiplies `--fs-title`, `--fs-subtitle` (panel titles, section labels), `--fs-body` and `--fs-small` by them, and `book.css` sizes book headings so each setting changes only its own kind of text.
     - CSS keys off those attributes.
 16. **Every dialog animates closed.** `prefs.js` patches `HTMLDialogElement.prototype.close` once, for every page. Code just calls `dialog.close()`. The tutorial opts a dialog out with the `mg-toured` class.
-17. **Touch scale (R1).** On a coarse pointer (tablets, phones) `tokens.css` steps the size tokens up: text 16 / 15 / 13, `--btn-h` 40, `--btn-h-small` 36, `--tab-h` 44, `--input-h` 40, `--check` 22, and inputs never below 16px (or iOS zooms in). Components use the tokens (`--btn-h`, `--tab-h`, …), never fixed heights, so the whole UI follows, and so do pages that follow the theme.
+17. **Touch scale (R1).** On a coarse pointer (tablets, phones) `tokens.css` steps the size tokens up: text 16 / 15 / 13, `--btn-h` 40, `--btn-h-small` 36, `--tab-h` 44, `--input-h` 40, `--check` 22, and inputs never below 16px (or iOS zooms in). Components use the tokens (`--btn-h`, `--tab-h`, …), never fixed heights, so the whole UI follows, and so do pages that follow the theme. Above 100% body text, control heights grow with it (`--grow`); on a coarse pointer they keep at least the sizes above.
 18. **Button kinds by role (R2).** **primary** is the main action, at most one per area; **danger** is for what can't be undone; **quiet** is for toolbars and secondary actions; **go-live / end-session** start and end a session; **players / referee** say who a page is for and are never combined with primary. One action has one kind and one word in a given kind of place (toolbars quiet, dialog footers default or primary).
 19. **Dialog footers (R3).** The footer sticks to the bottom of the popup. Secondary actions (`side: 'left'` in `overlay()`) sit on the left; cancel and the primary action sit on the right. Rarer and dangerous actions are shown in the popup rather than hidden: page info has an **Actions** section (move, clear entries, delete). `more: true` can still put actions in a "more…" menu, for a footer with no room. A popup with a form passes `canClose` so edits are never lost silently.
 20. **Layers (R4).** The order is the `--z-*` ladder in `tokens.css`. Toasts and notices share one stack in the top layer (a popover, shown again on each message), so they appear above open popups; it sits bottom left, clear of the viewers' toolbar (bottom right) and search bar (top right), and under the bars on narrow screens.
@@ -172,9 +180,18 @@ The words the UI, tutorials, README and errors use. Code names (`template`, `sha
 | Clearing what was typed | **clear entries** | reset |
 | Putting back from the trash | **put back** (or **undo** right after) | restore |
 | The players' screen | **player view** | player dashboard |
+| The player view on the host computer, any campaign, live or not | **referee view** | player view (on the host) |
 | The referee's screen | **referee's dashboard** | |
 | The player view's info popup | **details** | campaign / session / connection details |
 | Removing the tag filter | **clear filter** | clear, show all |
+| A PDF transcribed by Duckling (a `.duck` file) | **book**; making one is **make a book** | duck, document |
+| A book page replaced by a link to that page of the original PDF | **picture page** (a *link* page) | scan |
+| Content inserted into a book from another PDF | **added** | imported |
+| One column, two columns or cards | **layout** | view, mode |
+| A comment on some words or a block of a book | **note** | annotation, comment |
+| A starred book page: kept until removed, or until the referee clears the session's | **favourite** (**always** or **this session**); the list on the right is **favourites** | bookmark, pin |
+| The tab that holds a campaign's books, one sub-tab each | **All Books** | library |
+| Every book of a campaign in one reader (host only) | **combined view**, the sub-tab **all books** | combined tab |
 
 Button labels are lowercase ("join info", "ok", "making HTML pages"); popup titles are in sentence case ("Join Info" stays the popup's name).
 
@@ -203,8 +220,8 @@ erDiagram
   }
   PAGE {
     string scope "shared (players) or gm (referee)"
-    string name "file name: .html .htm .md .markdown .pdf .png .jpg .jpeg"
-    string kind "html, md, pdf or image"
+    string name "file name: .html .htm .md .markdown .pdf .png .jpg .jpeg .duck"
+    string kind "html, md, pdf, image or book"
   }
   PLAYER {
     string id "slug of the name, kept on rename"
@@ -234,15 +251,16 @@ data/
 
 These rules follow from the model:
 
-- **HTML pages, Markdown pages (their task-list boxes) and PDFs have entries.** Images have none (`HasState`).
-- **Only players' HTML pages and PDFs can be per player** (`CanBePerPlayer`).
+- **HTML pages, Markdown pages (their task-list boxes), PDFs and books (notes and favourites) have entries.** Images have none (`HasState`).
+- **Only players' HTML pages, PDFs and books can be per player** (`CanBePerPlayer`).
+- **A book is one file,** a zip of `book.html`, `source.pdf` (kept by default) and, in books made before pictures became links, `images/`, checked by `internal/book` whenever it is saved, uploaded or copied in. Its parts are served one at a time (`/s/<session>/<scope>/<book>.duck/<part>`, with the book's own access rules), and `source.pdf` in ranges. A book's notes are `note:<block id>` or `note:<block id>@<start>-<end>` (text), its favourites `fav:<section id>` (`"always"` or `"session"`): ordinary entries, so nothing on the server knows about them. Ids in `book.html` never change, which keeps them attached.
 - **Only players' pages can be hidden or shown to some players.** "Only" with nobody allowed means the referee alone; a player removed from the party is taken off every list, so a page never falls open to everyone. A page moved to the referee's side loses these settings.
 - **HTML and Markdown pages are one file.** `CheckPage` refuses one that loads files from beside it, on upload; a page copied in by hand is reported in its info instead.
 - **A copy starts from the template.** A player's copy that doesn't exist yet reads as the template. It becomes a file the first time that player writes to it.
 - **Switching per player off keeps the copies,** and so does removing a player unless the referee says otherwise. They come back when the switch or the player does.
 - **Deleting a page takes its entries and every copy with it** (to the trash), so a new page with the same name starts empty.
 - **Nothing the referee deletes or clears is gone at once.** Pages (with entries and copies), campaigns, cleared entries and removed players go to `trash/` for 30 days, and can be put back. A page put back under a taken name gets a free one; entries put back replace what was typed since.
-- **Limits:** names up to 120 characters, game types 60, descriptions 1,000, 12 tags of 32, 24 players with names of 40. Each field value is up to 1 MiB, HTML pages and images up to 32 MB, Markdown pages up to 8 MB, and PDFs up to 100 MB.
+- **Limits:** names up to 120 characters, game types 60, descriptions 1,000, 12 tags of 32, 24 players with names of 40. Each field value is up to 1 MiB, HTML pages and images up to 32 MB, Markdown pages up to 8 MB, PDFs up to 100 MB, and books up to 1 GB.
 
 ---
 
@@ -340,9 +358,11 @@ flowchart LR
 | Page | Loads | Entry | Owns |
 |---|---|---|---|
 | `/admin` | `theme.css` (with `tokens.css`), `admin/admin.css`, `prefs.js`, `tips.js` | `admin/admin.js` | Campaigns list, the open campaign, party, tag filter, page columns, actions, keyboard |
-| `/` | `theme.css` (with `tokens.css`), `shell/shell.css`, `prefs.js`, `tips.js` | `shell/shell.js` | Loading the live campaign, tabs and frames, sync status, full screen, keyboard |
+| `/` | `theme.css` (with `tokens.css`), `shell/shell.css`, `prefs.js`, `tips.js` | `shell/shell.js` | Loading the live campaign, tabs and frames, sync status, full screen, keyboard. On the host it is the referee view (see below) |
+| `/duckling` | `theme.css` (with `tokens.css`), `book.css`, `duckling/duckling.css`, `prefs.js`, `tips.js`, PDF.js | `duckling/duckling.js` | Making a book from a PDF, and editing a saved one (host only) |
 | `/_mg/viewer/pdf.html` | `theme.css`, PDF.js's `pdf_viewer.css`, `viewer/viewer.css`, `prefs.js`, `tips.js`, `sync.js` | `viewer/pdf.js` | PDF.js viewer, zoom and pages, search, contents, form fields, filled export |
 | `/_mg/viewer/image.html` | `theme.css`, `viewer/viewer.css`, `prefs.js`, `tips.js` | `viewer/image.js` | Fit to screen, actual size |
+| `/_mg/viewer/book.html?src=<book>` (two or more `src`: the combined view) | `theme.css`, `viewer/viewer.css`, `book.css`, `viewer/book.css`, `prefs.js`, `tips.js`, `sync.js` | `viewer/book.js` | Pages, contents, favourites, notes, layout, search, export, original page |
 | `/s/<session>/<scope>/<page>.html` | the referee's own page, plus `/_mg/inject.js` (and `tokens.css` with `page-theme.js` when the page asks to follow the theme) | `inject.js` | Saving and syncing the page's fields; `window.MotherGoose` |
 | `/s/<session>/<scope>/<page>.md` | the Markdown, turned into HTML by `internal/pages`, with `md.css` inlined, the theme and `/_mg/inject.js` | `inject.js` | The same: task-list boxes are fields |
 | `/_mg/guide/` | `web/guide/SKILL.md`, rendered like a Markdown page | – | The guide to making pages (the raw file is also an AI skill) |
@@ -357,9 +377,19 @@ What each feature module does:
 | `shell/seen.js` | Which pages this device has opened, for the new and updated marks on tabs |
 | `shell/notices.js` | Notices for pages that appear or change while a player watches, and the "look at this" prompt |
 | `jump.js` | Quick jump (Ctrl+K or /), used by both dashboards |
-| `shell/tabs.js` | This device's tab order and sizes, shrink-to-fit, the tag filter, the tab menu, dragging tabs (the filter never changes the order of the tabs it hides) |
+| `shell/tabs.js` | This device's tab order and sizes (books move as one **All Books** tab; the sub-tab last open is `mg-books:<campaign>`), shrink-to-fit, the tag filter, the tab menu, dragging tabs (the filter never changes the order of the tabs it hides) |
 | `shell/who.js` | The name in the top bar, picking or changing it, the "who are you?" panel, the referee's whose-copy strip |
-| `shell/tutorial.js` | The player tutorial |
+| `shell/tutorial.js` | The player tutorial, and on the host the referee view's (the same tour, with the campaign picker, point here and All Books) |
+| `bookview.js` | A book, shared by the reader and Duckling's preview so both draw it the same way: `parseBook` (inert and cleaned against an allowlist), `outline`, `pages` (a page is an h1–h3 section; h4 entries stay on it), `pageOf`, `layoutOf` (`data-layout`, default one column), `renderPage` (one page, with its notes drawn), `renderSection`, `blockText` (what note offsets count in), `fold`, `search`, `highlight`, `exportHTML` and `exportPages` (one standalone page, pictures inlined). Book ids are drawn as `data-id`, so they can't clash with the page's own |
+| `book.css` | How a book's content looks: headings, boxes, margin notes, figures, tables (they scroll sideways inside their own box), *added* sections, the three layouts and notes (`--note`, from the theme's teal, underlined so it isn't colour alone). Inlined into exports |
+| `viewer/book.js` | The reader. One `createSync` per book; this device keeps what's open in the contents (`mg-book-open:<src>`), its layout override (`mg-book-layout:<src>`) and the page it was on (`mg-book:<srcs>`) in `localStorage` |
+| `duckling/read.js`, `layout.js`, `styles.js` | Reading a PDF with PDF.js into an analysis: lines in reading order (columns, margin notes, boxes, rotated text, tables, drop caps, small caps), repeated text, the text styles and the role guessed for each, text, link or ignore per page. No DOM: they run in Node too |
+| `duckling/build.js` | The analysis and the roles to `book.html` (ids, `data-layout`, `taken` ids and `class="added"` for an inserted PDF); pictures and picture pages become `<p class="pdf-ref">` links to their page of `source.pdf` |
+| `duckling/review.js` | The Styles and Contents steps: roles, the preview (through `bookview.js`), contents edits replayed after every rebuild (none changes an id), text, link or ignore per page, insert a PDF |
+| `duckling/save.js` | Saving into a campaign (making the campaign first when there is none), only what changed on an edit, and the links to the referee view and the dashboard |
+| `duckling/tutorial.js` | The Duckling tutorial |
+
+**The referee view.** On the host, `/` shows any campaign, live or not: `/?campaign=<id>` (the campaign shown; none: the live one), `&page=<scope>/<file>` (the tab) and `&who=<player>` (that player's copy), all kept in the address as they change. `/api/active?campaign=` answers for that campaign on the host only, with `live`; players' devices always get the live campaign. The campaign picker is on the campaign's name. When the campaign shown isn't live, the bar says **not live** and **point here** and **view as** are off. Every link between the dashboard, the referee view and Duckling (`refereeUrl`, `dashboardUrl` in `ui.js`) is an ordinary link with `data-switch`, in the same tab. Books share one **All Books** tab, where the first book would be, with a strip of book sub-tabs (`#books`, like the whose-copy strip; a deep link to a book selects it there). Its first sub-tab, **all books** (host only, two or more books), is the combined view: the book reader with every book's `src`, in tab order, reading and writing each book's starting copy.
 
 How the dashboard and the player view manage their state:
 
@@ -405,7 +435,7 @@ How the dashboard and the player view manage their state:
   - The store tests cover sessions, files, entries, copies, broken files, saving without blocking, and concurrent creates.
   - The server tests cover access, CSRF and rebinding, the API routes, live sync, acks, joining while someone writes, edits after a delete or move, the notifier, the page script, who sees what (every route, for each kind of device), sockets closed when access is lost, "show to players", Markdown pages, the self-contained check on upload, the theme opt-in and the templates.
   - The `pages` tests cover Markdown (task boxes, links, what is left out) and the self-contained check.
-- **Browsers:** there is no automated browser test in the repository. Changes to the UI or the sync clients should be tried in a browser: both dashboards, both tutorials, an HTML page, a Markdown page and a fillable PDF on two devices, a hidden and a restricted page as two different players, and an exported copy offline.
+- **Browsers:** there is no automated browser test in the repository, and the sample PDFs Duckling is tuned on are published books, kept out of it. Changes to the UI or the sync clients should be tried in a browser: both dashboards, both tutorials, an HTML page, a Markdown page and a fillable PDF on two devices, a hidden and a restricted page as two different players, and an exported copy offline.
 
 ---
 

@@ -2,9 +2,9 @@
 // details and editing, a page's info popup (where a page is edited, its party
 // and copies), and renaming or removing players.
 import {
-  agoText, allTags, api, attempt, audienceText, canPerPlayer, confirmDialog, enc, esc, filledUrl, isPage, perPlayerTag, tagField,
+  agoText, allTags, api, attempt, audienceText, canExportFilled, canPerPlayer, confirmDialog, enc, esc, filledUrl, isPage, perPlayerTag, tagField,
   formOverlay, gameTag, hasEntries, ic, isHidden, isOnly, KIND_NAME, kindTag, kv, overlay,
-  parseTags, playerName, popMenu, SCOPE, scopeTag, size, titleOf, toast, viewUrl,
+  parseTags, playerName, popMenu, SCOPE, scopeTag, size, refereeUrl, titleOf, toast,
   visTags, when, withIcon
 } from '/_mg/ui.js';
 import { A, app, fileBase, filledCount, livePort, MAX_PLAYERS, other, playersBase } from './state.js';
@@ -100,7 +100,7 @@ export async function dataOverlay() {
     '<pre class="tree">data/\n  config.json              which campaign is live\n  sessions/                one folder per campaign\n    the-sunken-keep/\n      session.json         name, game type, party, page details and who sees them\n' +
     '      shared/              players\' pages\n      gm/                  referee\'s pages (this computer only)\n      state/               what people typed (managed for you)\n        players/           each player\'s copy of per-player pages\n' +
     '  trash/                   what was deleted or cleared, kept for 30 days</pre>' +
-    '<p class="mg-muted">Copy .html, .md, .pdf, .png or .jpg files into <code>shared/</code> (players) or <code>gm/</code> (referee) and they appear within a couple of seconds. Back up by copying the whole folder.</p>' +
+    '<p class="mg-muted">Copy .html, .md, .pdf, .png, .jpg or .duck files into <code>shared/</code> (players) or <code>gm/</code> (referee) and they appear within a couple of seconds. Back up by copying the whole folder.</p>' +
     '<section class="fsec trash-sec"><h3 class="fsec-t">Trash</h3><div class="trash-list" id="trashList"><p class="mg-muted">' + ic('search') + ' looking…</p></div></section>';
   const list = body.querySelector('#trashList');
   const KIND_ICON = { page: 'kind-html', campaign: 'sessions', entries: 'reset', player: 'player' };
@@ -216,9 +216,9 @@ function copiesList(s, f) {
       '<span class="who">' + ic(who ? 'player' : 'template', 'deco') + '<b>' + esc(name) + '</b><span class="mg-muted">' + note + '</span></span>' +
       '<span class="state">' + (filled ? '<span class="mg-tag filled">filled in</span><span class="mg-muted">' + esc(changed(who)) + '</span>' : '<span class="mg-muted">no entries</span>') + '</span>' +
       '<span class="acts">' +
-        '<a class="mg-btn quiet small compact" href="' + viewUrl(s.id, f, '', who, true) + '" target="_blank" rel="noopener" title="Open ' + esc(who ? name + '\'s copy' : 'the starting copy') + '">' + withIcon('open', 'open') + '</a>' +
-        '<a class="mg-btn quiet small compact" href="' + filledUrl(s.id, f, who) + '"' + (f.kind === 'pdf' ? ' target="_blank" rel="noopener"' : ' download') +
-          ' title="Export ' + esc(who ? name + '\'s copy' : 'the starting copy') + ' filled in' + (f.kind === 'pdf' ? ' (opens the viewer, which downloads it)' : '') + '">' + withIcon('export', 'export filled') + '</a>' +
+        '<a class="mg-btn quiet small compact" href="' + refereeUrl(s.id, f, who) + '" data-switch="players" title="Open ' + esc(who ? name + '\'s copy' : 'the starting copy') + ' in the referee view">' + withIcon('open', 'open') + '</a>' +
+        (canExportFilled(f) ? '<a class="mg-btn quiet small compact" href="' + filledUrl(s.id, f, who) + '"' + (f.kind === 'pdf' ? ' target="_blank" rel="noopener"' : ' download') +
+          ' title="Export ' + esc(who ? name + '\'s copy' : 'the starting copy') + ' filled in' + (f.kind === 'pdf' ? ' (opens the viewer, which downloads it)' : '') + '">' + withIcon('export', 'export filled') + '</a>' : '') +
         '<button type="button" class="mg-btn danger small compact" data-copy-reset="' + esc(who) + '"' + (filled ? '' : ' disabled') + ' title="Clear ' + esc(who ? name + '\'s entries' : 'the starting copy\'s entries') + '">' + withIcon('reset', 'clear entries') + '</button>' +
       '</span></li>';
   const players = s.players || [];
@@ -285,7 +285,7 @@ export async function fileOverlay(scope, name) {
           : per ? filledCount(s, f) + ' of ' + (s.players || []).length + ' players' + (f.hasState ? ', and the starting copy' : '')
           : f.hasState ? '<span class="mg-tag filled">filled in</span>' : 'none yet']
       ]) +
-      (hasEntries(f) ? '<p class="mg-muted">Export filled downloads a copy with ' + (per ? 'that copy\'s entries' : 'every entry') + ' baked in' +
+      (canExportFilled(f) ? '<p class="mg-muted">Export filled downloads a copy with ' + (per ? 'that copy\'s entries' : 'every entry') + ' baked in' +
         (f.kind === 'pdf' ? ': it opens the PDF viewer, which fills in the fields and downloads the PDF.' : '. It works offline.') + '</p>' : '') +
     '</details>' +
     // The rarer actions, in view rather than behind a menu. Each closes the
@@ -406,8 +406,8 @@ export async function fileOverlay(scope, name) {
   // The footer (R3): looking at the page on the left, cancel and save on the
   // right. Moving, clearing and deleting are in the Actions section above.
   if (scope === 'shared' && s.active && !isHidden(f)) actions.push({ label: 'point here', value: 'show', kind: 'quiet', icon: 'point', side: 'left', title: 'Ask every player who can see it to look at it now' });
-  if (!per) actions.push({ label: 'open', href: viewUrl(s.id, f, '', '', true), kind: 'quiet', icon: 'open', side: 'left', keepOpen: true });
-  if (!per && hasEntries(f)) actions.push({ label: 'export filled', href: filledUrl(s.id, f), download: f.kind !== 'pdf', icon: 'export', kind: 'quiet', side: 'left', keepOpen: true });
+  if (!per) actions.push({ label: 'open', href: refereeUrl(s.id, f), switch: 'players', kind: 'quiet', icon: 'open', side: 'left', keepOpen: true, title: 'Open in the referee view' });
+  if (!per && canExportFilled(f)) actions.push({ label: 'export filled', href: filledUrl(s.id, f), download: f.kind !== 'pdf', icon: 'export', kind: 'quiet', side: 'left', keepOpen: true });
   const to = other(scope);
   actions.push({ label: 'cancel', value: null, kind: 'quiet', icon: 'close' });
   actions.push({ label: 'save', value: 'save', kind: 'primary', icon: 'check' });

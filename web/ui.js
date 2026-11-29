@@ -43,8 +43,8 @@ export function size(n) {
 /** titleOf is what a page is called: its <title>, or its file name without the type. */
 export const titleOf = (f) => f.title || f.name.replace(/\.[^.]+$/, '');
 
-export const KIND_LABEL = { html: 'page', md: 'md', pdf: 'pdf', image: 'img' };
-export const KIND_NAME = { html: 'HTML page', md: 'Markdown page', pdf: 'PDF', image: 'image' };
+export const KIND_LABEL = { html: 'page', md: 'md', pdf: 'pdf', image: 'img', book: 'book' };
+export const KIND_NAME = { html: 'HTML page', md: 'Markdown page', pdf: 'PDF', image: 'image', book: 'book' };
 /** isPage: shown as a web page in its own frame (HTML, and Markdown made into HTML), not in a viewer. */
 export const isPage = (f) => f.kind === 'html' || f.kind === 'md';
 
@@ -160,7 +160,7 @@ export function saveList(key, list) {
   try { if (list.length) localStorage.setItem(key, JSON.stringify(list)); else localStorage.removeItem(key); } catch (e) {}
 }
 
-// Where a page is viewed: HTML directly, PDFs and images in the bundled viewers.
+// Where a page is viewed: HTML directly, PDFs, images and books in the bundled viewers.
 // player picks one player's copy of a per-player page (none: the starting copy).
 // The PDF viewer takes it next to src, not inside it: src stays the plain
 // file address, which is the same for every copy.
@@ -169,12 +169,21 @@ export function saveList(key, list) {
 export function viewUrl(sessionId, f, bust, player, edit) {
   const raw = '/s/' + enc(sessionId) + '/' + f.scope + '/' + enc(f.name);
   const who = (player ? 'player=' + enc(player) : '') + (edit && isPage(f) ? (player ? '&' : '') + 'edit=1' : '');
-  if (f.kind === 'pdf' || f.kind === 'image') {
-    const v = f.kind === 'pdf' ? 'pdf' : 'image';
-    return '/_mg/viewer/' + v + '.html?src=' + enc(raw) + (who && f.kind === 'pdf' ? '&' + who : '') + (bust ? '&v=' + enc(bust) : '');
+  if (f.kind === 'pdf' || f.kind === 'image' || f.kind === 'book') {
+    return '/_mg/viewer/' + f.kind + '.html?src=' + enc(raw) + (who && f.kind !== 'image' ? '&' + who : '') + (bust ? '&v=' + enc(bust) : '');
   }
   return raw + (who ? '?' + who : '');
 }
+
+/**
+ * refereeUrl opens a page in the referee view (the player view on the host),
+ * in the same tab: its campaign, live or not, with its tab selected and, for
+ * a per-player page, that player's copy.
+ */
+export const refereeUrl = (sessionId, f, player) => '/?campaign=' + enc(sessionId) +
+  (f ? '&page=' + enc(f.scope + '/' + f.name) : '') + (player ? '&who=' + enc(player) : '');
+/** dashboardUrl is the referee's dashboard, open on a campaign (none: the one it had). */
+export const dashboardUrl = (sessionId) => '/admin' + (sessionId ? '#/s/' + enc(sessionId) : '');
 
 /**
  * filledUrl downloads a copy with the entries baked in (referee only).
@@ -189,8 +198,10 @@ export function filledUrl(sessionId, f, player) {
 // ---- per-player pages ----------------------------------------------------------------
 // Players' HTML and PDF pages can be marked "per player": every player on the
 // session's roster fills in their own copy, seen only by them and the referee.
-export const canPerPlayer = (f) => f.scope === 'shared' && (f.kind === 'html' || f.kind === 'pdf');  // not Markdown
+export const canPerPlayer = (f) => f.scope === 'shared' && (f.kind === 'html' || f.kind === 'pdf' || f.kind === 'book');  // not Markdown
 export const hasEntries = (f) => f.kind !== 'image';
+/** canExportFilled: a copy with the entries baked in can be made (a book's notes stay in MotherGoose). */
+export const canExportFilled = (f) => f.kind !== 'image' && f.kind !== 'book';
 export const PER_PLAYER_HINT = 'Per player: each player fills in their own copy, seen only by them and the referee';
 /** perPlayerTag marks a per-player page; extra (e.g. "2/3" filled in) follows the label. */
 export const perPlayerTag = (extra, hint) => '<span class="mg-tag players" title="' + esc(hint || PER_PLAYER_HINT) + '">' + withIcon('player', 'per player') +
@@ -356,10 +367,12 @@ export function attempt(fn) {
  *   title:    heading text
  *   body:     HTML string or a Node
  *   actions:  [{ label, value, kind: 'primary'|'danger solid'|'quiet'|'', icon,
- *                href?, download?, side: 'left', more: true, keepOpen: true }]
+ *                href?, download?, switch?, side: 'left', more: true, keepOpen: true }]
  *             The footer follows R3: side 'left' actions on the left, "more"
  *             actions in a "more…" menu beside them, the rest on the right.
- *             A link with keepOpen opens without closing the popup.
+ *             A link opens a new tab, unless it's a download or has switch
+ *             (fx.js: another of MotherGoose's screens, in this tab). One
+ *             with keepOpen opens without closing the popup.
  *   size:     '' | 'wide' | 'xwide' (wide: true is the same as 'wide')
  *   tone:     'danger' frames the whole overlay in red
  *   onOpen:   called with the dialog element once it is shown
@@ -390,6 +403,7 @@ export function overlay({ title, body, actions = [], tone = '', onOpen, wide = f
       if (a.href) {
         el.href = a.href;
         if (a.download) el.setAttribute('download', '');
+        else if (a.switch) el.dataset.switch = a.switch;
         else { el.target = '_blank'; el.rel = 'noopener'; }
         if (!a.keepOpen) el.addEventListener('click', () => d.close());
       } else {
@@ -426,6 +440,14 @@ export function overlay({ title, body, actions = [], tone = '', onOpen, wide = f
         else result = null;
       });
     };
+    // A link that leaves this page in the same tab asks canClose first too.
+    if (canClose) d.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-switch]');
+      if (!a || allowed || a.target || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      Promise.resolve(canClose(null)).then((ok) => { if (ok) { allowed = true; a.click(); } });
+    }, true);
     d.addEventListener('close', () => { d.remove(); resolve(result); });
     document.body.appendChild(d);
     d.showModal();
@@ -493,7 +515,7 @@ export function popMenu(anchor, items, opts = {}) {
   });
   (anchor.closest('dialog') || document.body).appendChild(menu);
   try { menu.showPopover(); } catch (e) {}
-  const r = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
+  const r = anchor.getBoundingClientRect(), m = { width: menu.offsetWidth, height: menu.offsetHeight };   // offset* ignore the opening animation's scale
   menu.style.left = Math.max(4, Math.min(r.right - m.width, innerWidth - m.width - 4)) + 'px';
   const below = r.bottom + 4, above = r.top - m.height - 4;
   menu.style.top = (opts.above ? (above >= 4 ? above : below) : (below + m.height <= innerHeight - 4 ? below : Math.max(4, above))) + 'px';

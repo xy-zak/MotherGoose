@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duckling</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231e1e2e'/%3E%3Ctext x='16' y='22' font-family='monospace' font-weight='700' font-size='15' fill='%23f9e2af' text-anchor='middle'%3EDK%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="/_mg/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_mg/theme.css">
+<link rel="stylesheet" href="/_mg/book.css">
+<link rel="stylesheet" href="/_mg/duckling/duckling.css">
+<script src="/_mg/prefs.js"></script>
+<script src="/_mg/tips.js" defer></script>
+</head>
+<body>
+  <header class="mg-bar mg-head top">
+    <button class="mg-btn mg-about" type="button" data-act="about" title="About MotherGoose" aria-label="About MotherGoose"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#info"></use></svg></button>
+    <span class="mg-seg where duck"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#duckling"></use></svg><span class="wl">duckling</span></span>
+    <span class="mg-seg session" id="bookSeg"><span class="label mg-muted">no PDF open</span></span>
+    <span class="mg-grow"></span>
+    <span class="mg-actions">
+      <a class="mg-btn referee" id="dashLink" href="/admin" data-switch="referee" title="Back to the referee's dashboard"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#dashboard"></use></svg><span class="lbl">dashboard</span></a>
+      <button class="mg-btn" data-prefs type="button" title="Display settings: theme, font, icons"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#settings"></use></svg><span class="lbl hide-sm">display</span></button>
+      <button class="mg-btn" type="button" data-act="help" title="Help: the steps and keyboard shortcuts (?)"><svg class="mg-i" aria-hidden="true"><use href="/_mg/icons.svg#help"></use></svg><span class="lbl hide-sm">help</span></button>
+    </span>
+  </header>
+  <nav class="dk-steps" id="steps" aria-label="Steps"></nav>
+  <main id="view"></main>
+  <input type="file" id="picker" accept=".pdf,application/pdf" hidden>
+  <script type="module" src="/_mg/duckling/duckling.js"></script>
+</body>
+</html>

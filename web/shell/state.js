@@ -5,6 +5,7 @@ import { playerName } from '/_mg/ui.js';
 
 export const S = {
   session: null, files: [], isHost: false, serverUp: false,
+  live: false,         // the campaign shown is the live one (the host can show any: the referee view)
   serverFiles: [],     // the pages in the referee's order (files is in this device's)
   loaded: false,       // after the first load, a session starting or ending is shown
   players: [],         // the live session's roster: [{ id, name }]

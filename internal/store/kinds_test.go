@@ -159,13 +159,13 @@ func TestImagesHaveNoState(t *testing.T) {
 		t.Errorf("ResetState: %v", err)
 	}
 	// Moving and deleting still work.
-	if err := s.MoveFile(sess.ID, Shared, "map.png", GM, ""); err != nil {
+	if err := s.MoveFile(sess.ID, Shared, "map.png", GM, "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.MoveFile(sess.ID, GM, "map.png", GM, "map.html"); !errors.Is(err, ErrInvalid) {
+	if err := s.MoveFile(sess.ID, GM, "map.png", GM, "map.html", false); !errors.Is(err, ErrInvalid) {
 		t.Errorf("renaming png to html: %v", err)
 	}
-	if err := s.MoveFile(sess.ID, GM, "map.png", GM, "world.jpg"); err != nil {
+	if err := s.MoveFile(sess.ID, GM, "map.png", GM, "world.jpg", false); err != nil {
 		t.Errorf("renaming between image types: %v", err)
 	}
 	if _, err := s.DeleteFile(sess.ID, GM, "world.jpg"); err != nil {

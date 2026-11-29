@@ -5,14 +5,16 @@ package server
 import (
 	"errors"
 	"fmt"
-	"log"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 
 	"github.com/coder/websocket"
 
+	"mothergoose/internal/book"
 	"mothergoose/internal/pages"
 	"mothergoose/internal/store"
 )
@@ -30,7 +32,7 @@ func requireHTML(w http.ResponseWriter, name string) bool {
 
 func (s *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	r.Body = http.MaxBytesReader(w, r.Body, 512<<20) // per-file limits are in the store
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload) // per-file limits are in the store
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		jsonError(w, http.StatusBadRequest, "upload too large or malformed")
 		return
@@ -60,7 +62,7 @@ func (s *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		if clean, err := store.CleanFileName(fh.Filename); err == nil {
 			existed = s.store.Exists(id, sc, clean)
 		}
-		name, rep, err := s.store.SavePage(id, sc, fh.Filename, f)
+		name, rep, err := s.store.SavePage(id, sc, fh.Filename, f, live)
 		f.Close()
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
@@ -76,7 +78,7 @@ func (s *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		saved = append(saved, name)
 		if existed {
 			replaced = append(replaced, name)
-		} else if live && s.hideNew(id, sc, name) {
+		} else if live {
 			hidden = append(hidden, name)
 		}
 		if len(rep.Web) > 0 || rep.Unnamed > 0 {
@@ -94,18 +96,93 @@ func (s *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, map[string]any{"saved": saved, "errors": failed, "warnings": warnings, "replaced": replaced, "hidden": hidden})
 }
 
-// hideNew hides a players' page that just arrived while its campaign is
-// live, so the referee reveals it when they choose. It reports whether it did.
-func (s *Server) hideNew(id string, sc store.Scope, name string) bool {
-	if sc != store.Shared || s.store.Active() != id {
-		return false
+// maxUpload is the largest request that adds pages: a whole book, with room
+// for the form around it.
+var maxUpload = store.MaxSize(store.KindBook) + 64<<20
+
+// apiSaveBook saves a book from Duckling: book.html, its pictures and the
+// original PDF as file parts, and on a change to a book the parts to keep
+// from the one there (see NETWORK.md). Parts are spooled to one temporary
+// file, not held in memory: the original PDF can be hundreds of MB.
+func (s *Server) apiSaveBook(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, "expected a multipart form")
+		return
 	}
-	yes := true
-	if _, _, err := s.store.UpdatePageMeta(id, sc, name, store.PageUpdate{Hidden: &yes}); err != nil {
-		log.Printf("hiding %s/%s: %v", id, name, err)
-		return false
+	spool, err := os.CreateTemp("", "mothergoose-book-*")
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
-	return true
+	defer os.Remove(spool.Name())
+	defer spool.Close()
+	var scope, name string
+	var keep []string
+	var parts []book.Part
+	var end int64
+	for {
+		p, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			jsonError(w, http.StatusBadRequest, "upload too large or malformed")
+			return
+		}
+		part := ""
+		switch p.FormName() {
+		case "scope", "name", "keep":
+			v, err := io.ReadAll(io.LimitReader(p, 1<<10))
+			if err != nil {
+				jsonError(w, http.StatusBadRequest, "upload too large or malformed")
+				return
+			}
+			switch p.FormName() {
+			case "scope":
+				scope = string(v)
+			case "name":
+				name = string(v)
+			default:
+				keep = append(keep, string(v))
+			}
+			continue
+		case "book":
+			part = book.HTML
+		case "source":
+			part = book.Source
+		case "image":
+			part = "images/" + p.FileName()
+		default:
+			continue
+		}
+		n, err := io.Copy(spool, p)
+		if err != nil {
+			jsonError(w, http.StatusBadRequest, "upload too large or malformed")
+			return
+		}
+		parts = append(parts, book.Part{Name: part, Body: io.NewSectionReader(spool, end, n)})
+		end += n
+	}
+	sc, err := store.ParseScope(scope)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	// Not under syncMu, like an upload: writing a big book takes a while, and
+	// it changes neither entries nor which copy anyone has.
+	live := sc == store.Shared && s.store.Active() == id
+	name, replaced, err := s.store.SaveBook(id, sc, name, parts, keep, live)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	hidden := live && !replaced
+	s.hub.toFile(id, string(sc), name, map[string]string{"type": "reload"})
+	s.changed()
+	writeJSON(w, http.StatusOK, map[string]any{"name": name, "scope": sc, "replaced": replaced, "hidden": hidden})
 }
 
 func (s *Server) fileTarget(w http.ResponseWriter, r *http.Request) (string, store.Scope, string, bool) {
@@ -138,8 +215,10 @@ func (s *Server) apiMoveFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A page moved to the players' side while live arrives hidden.
+	hidden := to != sc && to == store.Shared && s.store.Active() == id
 	s.syncMu.Lock()
-	err := s.store.MoveFile(id, sc, name, to, body.Name)
+	err := s.store.MoveFile(id, sc, name, to, body.Name, hidden)
 	if err == nil {
 		s.hub.toFile(id, string(sc), name, map[string]string{"type": "gone"})
 	}
@@ -152,8 +231,6 @@ func (s *Server) apiMoveFile(w http.ResponseWriter, r *http.Request) {
 	if body.Name != "" {
 		newName, _ = store.CleanFileName(body.Name)
 	}
-	// A page moved to the players' side while live starts hidden.
-	hidden := to != sc && s.hideNew(id, to, newName)
 	s.changed()
 	writeJSON(w, http.StatusOK, map[string]any{"name": newName, "scope": to, "hidden": hidden})
 }
@@ -267,7 +344,7 @@ func (s *Server) apiSetPageMeta(w http.ResponseWriter, r *http.Request) {
 	if body.Name != nil && *body.Name != name {
 		newName, err := store.CleanFileName(*body.Name)
 		if err == nil {
-			err = s.store.MoveFile(id, sc, name, sc, newName)
+			err = s.store.MoveFile(id, sc, name, sc, newName, false)
 		}
 		if err != nil {
 			s.syncMu.Unlock()
