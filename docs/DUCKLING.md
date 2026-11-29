@@ -2,7 +2,7 @@
 
 Duckling turns big PDF rulebooks into **books**: pages you can read, search, annotate and share inside MotherGoose. It runs on the referee's computer, works without the internet, and uses no AI service: everything happens inside MotherGoose itself.
 
-This is the plan. Nothing here is built yet; the phases at the end say in what order it gets built.
+This is the plan. Phases 1 and 2 are built (books in MotherGoose, and the Duckling workspace); the phases at the end say what comes next. Some of it changes MotherGoose as a whole: the referee view (see *The referee view*).
 
 ---
 
@@ -14,6 +14,13 @@ This is the plan. Nothing here is built yet; the phases at the end say in what o
 | Scanned PDFs (pages that are only pictures) | Detected and reported now; offline OCR in a later phase |
 | Art, maps and diagrams | Taken into the book, and every section has **original page** to see the printed page |
 | Who sees notes and favourites | MotherGoose's existing **per player** switch: shared by default, each player's own when it's on |
+| What a reader's page is | One sub-section (or a section without sub-sections), not a whole chapter |
+| Page layouts | **one column**, **two columns** or **cards** (each entry, such as a spell or a monster, as a card in a grid). Duckling suggests one per section; each reader can change it on their device |
+| Contents | Always shown on the left (not a toggle), chapters and sections collapsible, three clearly different levels |
+| Notes | On the words selected (or a whole paragraph). That text is underlined and coloured; the note shows on hover or tap |
+| Favourites | Two kinds: **always** (major rules, useful tables) and **this session** (the next monster), which stay until the referee clears them. Listed in a favourites contents, always shown on the right |
+| Cross-referencing | A **combined view** in the referee view: every book of the campaign in one reader, with one search, notes and favourites |
+| The referee view | Opens without a live session, on any campaign. Clicking a page in the dashboard opens it there, in the same tab |
 | Adding a smaller PDF to a book | Transcribed and inserted at a place you pick, marked *added* |
 | Exporting a section or the favourites | Both: download a standalone `.html`, or add it to the campaign as a players' page |
 | Fixing a transcription by hand | Styles and structure (roles for font styles; rename, re-level, merge, delete sections; text or picture per page), no word-by-word editing |
@@ -57,11 +64,14 @@ source.pdf    the original PDF, for "original page" (optional; stored uncompress
 <body>
 <section id="traditionen" data-page="10">
   <h1 id="b12">Traditionen</h1>
+  <section id="die-animistenkraefte" data-page="18" data-layout="cards">
+  <h3 id="b880">Die Animistenkräfte im Detail</h3>
   <section id="blut-trinken" data-page="18">
-    <h3 id="b913">Blut trinken</h3>
+    <h4 id="b913">Blut trinken</h4>
     <p id="b914"><strong>Probe:</strong> MU/IN/CH</p>
     <figure id="b920"><img src="images/0042.webp" width="620" height="440" alt=""><figcaption>…</figcaption></figure>
     <aside id="b921" class="box">…</aside>
+  </section>
   </section>
 </section>
 <section id="eigene-kreatur" class="added" data-source="eigene-kreatur.pdf">…</section>
@@ -72,16 +82,18 @@ source.pdf    the original PDF, for "original page" (optional; stored uncompress
 - **`<meta name="duckling" content="1">`** is the format version.
 - **`data-page`** is the page of the original PDF where a section starts (for **original page**).
 - **`lang`** is the book's language (see *Languages*).
+- **`data-layout`** (`one`, `two` or `cards`) is the layout Duckling suggests for a section's pages; without it, a page is one column.
 - **Ids never change.** Each section has a readable id (`blut-trinken`, `-2` for a repeat) and each block a short one (`b914`). Editing the book or inserting a PDF never changes an existing id; new content gets new ones. That is what keeps notes attached.
 
 **Notes and favourites are ordinary entries** of the book, saved and synced like a PDF's fields:
 
 | Key | Value |
 |---|---|
-| `note:<block id>` | the note's text |
-| `fav:<section id>` | `true` |
+| `note:<block id>` | a note on the whole block: its text |
+| `note:<block id>@<start>-<end>` | a note on some words of the block (character offsets in its text): its text |
+| `fav:<section id>` | `"always"` or `"session"` (`true`, from books made before, reads as `"always"`) |
 
-So they are synced live, per player when the switch is on, go to the trash when cleared, and are included in export all, with nothing new on the server for them. One key per note means two people editing different notes never overwrite each other.
+So they are synced live, per player when the switch is on, go to the trash when cleared, and are included in export all, with nothing new on the server for them. One key per note means two people editing different notes never overwrite each other. A block's text never changes once a book is saved (edits keep it), so offsets stay right; if they ever don't fit, the note falls back to the whole block.
 
 **Rules for the store** (`internal/book`, checked when a `.duck` is saved, uploaded or copied in by hand):
 - `book.html` must be there. Only `book.html`, `images/<name>.webp|.png|.jpg` and `source.pdf` are allowed. No absolute paths, no `..`.
@@ -94,20 +106,84 @@ So they are synced live, per player when the switch is on, go to the trash when 
 
 The reader is `web/viewer/book.html`, opened like the PDF viewer (`/_mg/viewer/book.html?src=/s/…/players-handbook.duck`).
 
-- **Contents:** a sidebar from the headings. One chapter is drawn at a time, so old phones stay responsive.
+```
+┌──────────────┬────────────────────────────────────┬──────────────┐
+│ CONTENTS     │ Traditionen › Animistenkräfte      │ FAVOURITES   │
+│              │                                    │              │
+│ ▾ TRADITIONEN│  Die Animistenkräfte im Detail  ☆  │ always       │
+│   ▸ Animisten│  ┌──────────┐ ┌──────────┐         │  Zauberregeln│
+│   ▾ Animisten│  │Blut      │ │Brazoraghs│         │  Waffentabel.│
+│     kräfte   │  │trinken   │ │Hieb      │         │ this session │
+│   ·  Im Detai│  │Probe: …  │ │Probe: …  │         │  Harte Haut  │
+│ ▸ ERWEITERTE │  └──────────┘ └──────────┘         │  clear       │
+│              │  ‹ previous            next ›      │              │
+└──────────────┴────────────────────────────────────┴──────────────┘
+```
+
+- **Three columns on wide screens:** the contents on the left and the favourites on the right are always shown, not toggled. On screens too narrow for three columns (below the 900 px breakpoint) they can't fit beside the page, so each slides in from a button, and closes again when a page is picked.
+- **Pages:** a page is one sub-section, or a section without sub-sections. Text between a heading and its first sub-heading is a page of its own (the chapter's introduction). Entries (a spell, a monster) stay on their sub-section's page. **previous** and **next** at the top and bottom, and ← →, move through the book in order. Only one page is drawn at a time, so even a 500-page book stays light on old phones.
+- **Contents:**
+  - Three clearly different levels: chapters in small capitals, bold and larger; sections in normal weight; sub-sections indented, smaller and muted, with a guide line.
+  - Chapters and sections collapse and expand (▸ ▾). The current page is highlighted and its branch is opened by itself. What's open is remembered on that device, per book.
+- **Layouts:** **one column**, **two columns** or **cards**.
+  - **cards** shows each entry as a card in a grid that flows across the screen (one card per row on phones). Text before the first entry spans the full width.
+  - **two columns** falls back to one column on narrow screens.
+  - Duckling suggests a layout per section (cards where a page holds three or more entries, otherwise one column) and the referee can change it in the Contents step. A **layout** switch in the reader overrides it on that device, for that book.
 - **Search:**
   - A result must contain every word typed. Words match their beginnings (`spell` finds `spells`).
   - Case, accents and ß don't matter (see *Languages*); `"quotes"` search for an exact phrase.
   - A section's headings count as part of its text, so `bone spell` finds *Bone Crusher* inside the *Spells* chapter.
-  - Results are the smallest sections that contain all the words, heading matches first, with the words highlighted.
+  - Results are the smallest sections that contain all the words, heading matches first, with the words highlighted. Picking one opens its page at the match.
   - Notes are searched too.
-- **Notes** on any paragraph, heading, list, table or picture: a mark in the margin, and a list of all notes. Shown as text only, never as HTML (ARCHITECTURE rule 12).
-- **Favourites:** a star on any section. The *Favourites* view is a mini-book: the starred sections in book order, with their own contents.
-- **Export** a section, or the favourites, as one standalone `.html`: the section's HTML with its pictures as `data:` URLs, `tokens.css` and the book styles inlined, and `<meta name="mothergoose" content="theme">`. It passes the self-contained check, so it is an ordinary MotherGoose page.
+- **Notes:**
+  - Select some words and choose **add note**, or tap a paragraph, heading, list, table or picture to note all of it.
+  - Text with a note is underlined and drawn in the note colour (the underline means it doesn't rely on colour alone, rule 22). Nothing sits in the margin.
+  - Hovering shows the note; clicking or tapping keeps it open, with **edit** and **delete**. It can also be reached with the keyboard (Tab, then Enter).
+  - Notes are shown as text only, never as HTML (rule 12). **notes** in the toolbar lists every note in the book.
+- **Favourites:**
+  - **☆** on a page heading (or an entry's title) offers **favourite** (kept until removed: major rules, useful tables) or **favourite this session** (the next monster).
+  - The favourites contents on the right lists both groups, **always** and **this session**, in book order. Picking one opens its page.
+  - **clear** on *this session* removes them all at once (with **undo**). Nothing clears them by itself, not even ending the session.
+- **Export** a page, or a favourites group, as one standalone `.html`: the HTML with its pictures as `data:` URLs, `tokens.css` and the book styles inlined, and `<meta name="mothergoose" content="theme">`. It passes the self-contained check, so it is an ordinary MotherGoose page.
   - **download** saves the file.
   - **add to campaign** uploads it as a players' page through the existing upload, then opens its **who can see it** (for example, only Ana).
-- **Original page** on every section opens that page of `source.pdf` in the existing PDF viewer, in a read-only mode.
+- **Original page** on every page opens that page of `source.pdf` in the existing PDF viewer, in a read-only mode.
 - **Display settings** (theme, font, animations) apply to books like everywhere else. Decorative fonts from the PDF are not copied; the printed look is one tap away in **original page**.
+
+---
+
+## The referee view
+
+This part changes MotherGoose as a whole, not only books.
+
+### The dashboard arranges, the referee view is where pages are used
+
+Today the referee has three ways to look at a page: the dashboard's **open ↗** (the page alone, in a new tab), the player view on the host computer (every page as tabs, but only while a campaign is live), and Duckling's preview. That's one too many, and none of them is the obvious place to sit and read, take notes or cross-reference.
+
+The split from here on:
+
+- **The dashboard (`/admin`) arranges:** campaigns, adding and removing pages, their order, who sees what, the party, go live, the trash. Nothing is read or typed into there.
+- **The referee view (`/` on the host computer) is where pages are used:** reading, typing, notes, favourites, books and the combined view. It shows every page of a campaign (players' pages blue, the referee's orange), with the same tabs the players have, so the referee also sees what they see.
+- **Clicking a page in the dashboard** (its row, or **open**) opens it in the referee view, in the same tab, with that page's tab selected. A per-player page's copies (in its **info**) open the same way, with that player's copy chosen in the whose-copy strip. Ctrl-click or middle-click still opens a new tab, for a second screen, because they stay ordinary links.
+
+Why not merge the two screens into one? They do different jobs with different layouts: the dashboard is two columns of page rows to drag between, and the referee view is the players' own tab layout. Merging them would make both worse. One click switches between them, in the same tab, so it feels like one app with two rooms.
+
+### Changes
+
+- **No live session needed.** On the host computer the referee view opens any campaign, live or not: the dashboard passes the campaign it has open (`/?campaign=<id>`), and a campaign picker in the info bar switches between them. When the campaign shown isn't live, the info bar says **not live: players can't see this**, and **point here** is off. Players' devices are unchanged: they still see only the live campaign. On the server, `/api/active` takes `campaign` from the host only; the host may already open every campaign's pages (`canView`).
+- **One tab.** Switching between the dashboard, the referee view and Duckling always stays in the same tab, with the channel-switch effect. Today the dashboard's **player view** and **player tutorial** buttons, and Duckling's **open the dashboard** and **open the book**, open new tabs, so each round trip adds one. New tabs stay only for things outside the app: the players' join address, downloads, and a book's **original page**.
+- **Words:** on the host computer the player view is the **referee view** (the button reads **referee view**); players' devices keep **player view**. The dashboard is still the **referee's dashboard**.
+
+### The combined view
+
+A **combined** tab in the referee view puts every book of the campaign (players' and referee's) into one reader, for cross-referencing. It's on the host computer only; players never see it.
+
+- **Contents:** each book is a top-level entry, with its chapters, sections and sub-sections under it, collapsible as in a single book.
+- **Search** runs across every book at once. Results say which book they're from, and the words in all of them are folded the same way, so a German and an English book can be searched together.
+- **Notes and favourites** are written into each book's own entries, so a note made in the combined view shows in that book too, and the other way round. The favourites contents groups them by book.
+- **Export** works the same, and a favourites group can mix pages from several books.
+
+Each book keeps its own sync connection (`createSync` per book), so this needs nothing new on the server.
 
 ---
 
@@ -118,7 +194,7 @@ The reader is `web/viewer/book.html`, opened like the PDF viewer (`/_mg/viewer/b
 1. **Open** a PDF from the computer, or one already in a campaign (**⋯ → make a book** on a PDF's row, or **+ add → book from a PDF**). Password-protected PDFs ask for their password.
 2. **Read** the PDF page by page, with progress and **cancel**.
 3. **Styles:** every text style found (font, size, bold or italic, a sample, how often it's used) with the role Duckling guessed: *chapter*, *section*, *subsection*, *entry title*, *body*, *box*, *caption* or *ignore*. Changing a role redraws the preview at once. A few changes usually fix a whole book.
-4. **Contents:** the tree of sections. Rename, raise or lower a level, merge into the one before, delete (ads, index, licence pages). Each page has a **text / picture** switch. The original page and its transcription are side by side.
+4. **Contents:** the tree of sections. Rename, raise or lower a level, merge into the one before, delete (ads, index, licence pages), and choose each section's **layout** (suggested: cards where a page holds three or more entries). Each PDF page has a **text / picture** switch. The original page and its transcription are side by side.
 5. **Save:** campaign, players' or referee's side, title, language, and **keep the original PDF** (on). The preview uses the reader's own drawing code (`web/bookview.js`), so it is exactly what players will see.
 
 **Editing a book later:** **⋯ → edit in Duckling** on a book's row opens the Contents step, with **insert a PDF here**: the smaller PDF goes through steps 2–4 and lands under the chosen heading, marked *added*. Saving sends only what changed.
@@ -189,10 +265,11 @@ internal/server/     + GET  /s/{session}/{scope}/{file}/{part...}   a part of a 
 web/bookview.js      NEW  draws a book, search, export: shared by the reader and Duckling's preview
 web/viewer/book.*    NEW  the reader
 web/duckling/        NEW  index.html, duckling.js (entry), state.js (D), read.js, layout.js, styles.js, build.js, images.js, review.js, tutorial.js
+web/shell/           + the referee view: any campaign without a live session, the combined view (a module of its own)
 ```
 
 - **`internal/book` owns the file format,** in Go only. The browser never reads or writes zips: the reader fetches parts by URL, and Duckling posts parts to the server, which writes the `.duck` (unchanged parts are copied across on an edit).
-- **Saving a book follows rule 5:** change the store, broadcast `reload` to the book's rooms, then `changed()`.
+- **Saving a book works like an upload:** change the store, broadcast `reload` to the book's rooms, then `changed()`, without `syncMu` (rule 5 says why). A new players' book saved while the campaign is live is hidden before its file appears.
 - **Reused as they are:** `tokens.css` and `theme.css`, `prefs.js` (display settings), `tips.js`, `ui.js` (API, overlays, notices, events), `tour.js`, `fx.js`, `jump.js`, `sync.js` (notes and favourites), PDF.js, the icon sprite, uploads, **who can see it**, per player, the trash, atomic writes.
 
 ### Changes to MotherGoose itself
@@ -200,6 +277,9 @@ web/duckling/        NEW  index.html, duckling.js (entry), state.js (D), read.js
 - Books in the dashboard and player view: `viewUrl` and `isPage` in `ui.js`, `KIND_LABEL`/`KIND_NAME`, a `kind-book` icon (`scripts/icons.py`).
 - **+ add → book from a PDF**, **⋯ → make a book** on PDF rows, **⋯ → edit in Duckling** on book rows, a link to Duckling in the top bar.
 - A read-only mode in the PDF viewer, for a book's `source.pdf` (no `/ws/file`).
+- The referee view (see *The referee view*): any campaign without a live session (`/api/active?campaign=`, host only), a campaign picker, **not live** in the info bar, the combined view.
+- Dashboard rows (and a per-player page's copies) open in the referee view, in the same tab, with that page selected.
+- Every switch between the dashboard, the referee view and Duckling stays in the same tab.
 - A Duckling line in Getting started.
 - Docs: README (the page-type table, Duckling), ARCHITECTURE (kinds, data model, frontend), NETWORK (the new routes), the glossary.
 
@@ -210,7 +290,10 @@ web/duckling/        NEW  index.html, duckling.js (entry), state.js (D), read.js
 | A transcribed PDF | **book** (the file is a `.duck`) |
 | Turning a PDF into a book | **make a book** |
 | A comment on part of a book | **note** |
-| A starred section | **favourite**; the collection is **favourites** |
+| A starred page | **favourite** (**always** or **this session**); the list on the right is **favourites** |
+| The player view on the host computer | **referee view** |
+| Every book of a campaign in one reader | **combined view** |
+| One column, two columns or cards | **layout** |
 | A book page kept as an image | **picture page** |
 | Content inserted from another PDF | **added** |
 
@@ -220,12 +303,16 @@ web/duckling/        NEW  index.html, duckling.js (entry), state.js (D), read.js
 
 Each phase ends with something that works on its own.
 
-1. **Books in MotherGoose.** The `.duck` format (`internal/book`), the kind in the store, the parts route, the reader with contents, search, notes, favourites, export and original page, and books in both dashboards. Tested with a small book made by hand. This comes first because it settles the format both halves share, and the reader can be tested before any transcription exists.
-2. **Duckling, text.** The workspace, reading, the text-or-picture decision (whole-page pictures), bookmarks, font styles, small caps, drop caps, columns, repeated text, paragraphs, lists, language, the Styles and Contents steps, saving, and the dashboard entry points.
-3. **Duckling, the rest of the layout.** Cut-out images and captions, boxes from drawn shapes, margin notes, rotated text, bullets drawn as pictures, tables.
-4. **Editing.** Insert a PDF into a book; edit a saved book (keeping every id).
-5. **Finishing.** Duckling tutorial, Getting started, README, ARCHITECTURE, NETWORK.
-6. **Later: OCR** for scans and broken fonts.
+1. **Books in MotherGoose** (done). The `.duck` format, the kind in the store, the parts route, the first reader, books in the dashboard.
+2. **Duckling, text** (done). The workspace, reading, text or picture, bookmarks, font styles, small caps, drop caps, columns, repeated text, paragraphs, lists, language, the Styles and Contents steps, saving, the dashboard entry points.
+3. **The reader, reworked.** Pages per sub-section with previous and next; contents always shown, collapsible, three clear levels; the favourites contents on the right with **always** and **this session**; notes on selected words, underlined and coloured, shown on hover or tap; the three layouts, with `data-layout` suggested in Duckling's Contents step; narrow screens with both sides sliding in.
+4. **The referee view.** No live session needed, the campaign picker, dashboard rows opening there in the same tab, one tab for every switch, the words; then the combined view. This changes MotherGoose as a whole, so it gets its own phase and its own pass through both tutorials.
+5. **Duckling, the rest of the layout.** Cut-out images and captions, boxes from drawn shapes, margin notes, rotated text, bullets drawn as pictures, tables, contents pages suggested as *ignore*.
+6. **Editing.** Insert a PDF into a book; edit a saved book (keeping every id).
+7. **Finishing.** Duckling tutorial, Getting started, README, ARCHITECTURE, NETWORK.
+8. **Later: OCR** for scans and broken fonts.
+
+Phases 3 and 4 come before the transcription work because they change how every book (and every page) is used, and they touch different files: 3 is the reader and `bookview.js`, 4 is the player view, the dashboard and the server's `/api/active`.
 
 ---
 
@@ -235,7 +322,7 @@ Each phase ends with something that works on its own.
   - `internal/book`: a valid book, a missing `book.html`, `..` and absolute paths, unknown files, size limits, an edit that keeps unchanged parts.
   - The store: the `.duck` kind, per player, trash and put back with a book.
   - The server: who can see each part of a book from each kind of device (like `visibility_test.go`), range requests on `source.pdf`, saving a book and the `reload` that follows.
-- **Browsers:** the reader and Duckling are checked with headless Chromium, with the test scripts kept outside the repository. As for the rest of the UI: both dashboards, a book as two different players, per player on and off, an exported section opened offline.
+- **Browsers:** the reader and Duckling are checked with headless Chromium, with the test scripts kept outside the repository. As for the rest of the UI: both dashboards, a book as two different players, per player on and off, an exported section opened offline. For the referee view: a campaign that isn't live on the host while a player's device sees only the live one, switching back and forth without new tabs, and the combined view with a German and an English book.
 - **Sample PDFs:** the transcription is tuned against real books (so far *Kodex der Magie*, German, and *Memento Mori*, English). They are published books, so they are never added to the repository.
 
 ---
@@ -243,5 +330,5 @@ Each phase ends with something that works on its own.
 ## Known limits
 
 - **No converter gets every PDF right.** The likely weak spots are complex tables, text wrapped around art, and headings drawn as artwork (they come through as pictures). The Styles step, the text-or-picture switch and **original page** are the safety net.
-- **The rules above have been checked against what PDF.js reports for the two samples,** not yet run as a converter. Accuracy will show in phase 2.
+- **The rules above have been tuned on two samples only.** Other layouts, ragged-right text and non-Latin scripts are untested.
 - **Picture times are not measured yet.**
