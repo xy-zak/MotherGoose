@@ -69,8 +69,41 @@ body.book-page { margin: 0; background: var(--bg, #eff1f5); color: var(--text, #
 
 .book mark { background: color-mix(in srgb, var(--accent, #8839ef) 30%, transparent); color: inherit; }
 
+/* Layouts (data-layout on a drawn page): one column, two columns, cards. */
+.book:has(> section[data-layout="two"], > section[data-layout="cards"]) { max-width: 130ch; }
+.book > section[data-layout="two"] { column-count: 2; column-gap: 2.5em; }
+.book > section[data-layout="two"] > :first-child { column-span: all; }
+.book > section[data-layout="two"] :is(figure, table, aside) { break-inside: avoid; }
+.book > section[data-layout="two"] :is(h4, h5, h6) { break-after: avoid; }
+/* Cards: each entry a card in a grid; what isn't an entry spans the width. */
+.book > section[data-layout="cards"] {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24em), 1fr)); gap: 12px; align-items: start;
+}
+.book > section[data-layout="cards"] > :not(section), .book > section[data-layout="cards"]::before { grid-column: 1 / -1; }
+.book > section[data-layout="cards"] > section {
+  min-width: 0; padding: 0 1em; border: 1px solid var(--line, #bcc0cc);
+  background: color-mix(in srgb, var(--surface, #ccd0da) 30%, var(--bg, #eff1f5));
+}
+.book > section[data-layout="cards"] > section > :first-child { margin-top: .7em; }
+:is(.book > section[data-layout="two"], .book > section[data-layout="cards"]) aside.margin { float: none; width: auto; margin: 0 0 1em; }
+.book:has(> section[data-layout="two"], > section[data-layout="cards"]) { padding-right: 18px; }
+
+/* Notes (the reader's): the words underlined and in the note colour, so it
+   isn't colour alone. A whole picture, table or box gets a dotted frame. */
+.book {
+  --note: var(--ctp-teal, #179299);
+  --note-ink: color-mix(in srgb, var(--note) 55%, var(--text, #4c4f69));
+}
+.book .bk-noted {
+  color: var(--note-ink); cursor: pointer;
+  text-decoration: underline 2px var(--note); text-underline-offset: 3px; text-decoration-skip-ink: none;
+}
+.book .bk-noted.whole:is(figure, table, aside, ul, ol, dl) { outline: 2px dotted var(--note); outline-offset: 3px; }
+.book .bk-noted:focus-visible { outline: 2px solid var(--accent, #8839ef); outline-offset: 2px; }
+
 @media (max-width: 900px) {
   .book:has(aside.margin) { max-width: 74ch; padding-right: 18px; }
+  .book > section[data-layout="two"] { column-count: 1; }
   .book aside.margin { float: none; width: auto; margin: 0 0 1em; }
 }
 @media (max-width: 560px) {

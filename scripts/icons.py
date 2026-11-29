@@ -45,6 +45,8 @@ ICONS = {
     # books (Duckling): the kind, Duckling itself (hatching from an egg),
     # favourites and notes
     "kind-book": "open-book", "duckling": "cracked-egg", "star": "star", "note": "message-text",
+    # a book's layouts, and every book of a campaign in one reader
+    "layout-one": "align-justify", "layout-two": "view-columns-2", "layout-cards": "view-grid", "combined": "combine",
 }
 
 def main(pkg: Path) -> None:

@@ -662,6 +662,7 @@ textarea.mg-input { height: auto; min-height: 84px; padding: 6px 8px; line-heigh
 :root[data-labels="text"] .mg-head.fit-1 .lbl { position: static; width: auto; height: auto; clip-path: none; }
 .mg-head.fit-2 .where .wl { display: none; }
 .mg-head.fit-2 .session .mg-camp { flex-direction: column; align-items: flex-start; }   /* the game type under the name */
+.mg-head.fit-2 .session .mg-camp > * { max-width: 100%; }   /* a column doesn't shrink them: the name still ends in … */
 
 .mg-head .mg-actions { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-left: 1px solid var(--line); }
 .mg-head .mg-actions > *, .mg-head .mg-btn, .mg-head .mg-btn.quiet {

@@ -18,7 +18,7 @@ const DROP_TAGS = new Set(('APPLET AUDIO BASE BUTTON CANVAS DATALIST DIALOG EMBE
   'SOURCE STYLE SVG TEMPLATE TEXTAREA TITLE TRACK VIDEO XMP').split(' '));
 const KEEP_ATTRS = {
   '*': ['id', 'class', 'lang', 'dir', 'title'],
-  SECTION: ['data-page', 'data-source'],
+  SECTION: ['data-page', 'data-source', 'data-layout'],
   FIGURE: ['data-page'],
   IMG: ['src', 'alt', 'width', 'height'],
   A: ['href'],
@@ -30,6 +30,7 @@ const KEEP_ATTRS = {
 };
 const IMG_PATH = /^images\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:webp|png|jpe?g)$/i;
 const HEADING = /^H[1-6]$/;
+const LAYOUTS = ['one', 'two', 'cards'];
 
 function cleanTree(parent) {
   let node = parent.firstChild;
@@ -97,21 +98,66 @@ export function outline(doc) {
   return walk(doc.body);
 }
 
+const levelOf = (sec) => { const h = headingOf(sec); return h ? +h.tagName.charAt(1) : 0; };
+// A page is an h1–h3 section, or a top-level one whatever its heading; the
+// other sections (h4 entries) stay on the page around them.
+const isPageSec = (sec) => { const l = levelOf(sec); return (l >= 1 && l <= 3) || !sec.parentElement || !sec.parentElement.closest('section'); };
+
 /**
- * renderSection draws one section with everything under it (the reader
- * draws a chapter at a time). Ids become data-id, so a book's ids can't
- * clash with the page's own. resolveImg(path) gives a picture's address.
- * It returns the drawn section, or null when there is no such section.
+ * pages lists the book's pages in reading order:
+ * [{ id, title, level, path: [titles above], parent: page id or '', layout }].
  */
-export function renderSection(container, doc, sectionId, { resolveImg } = {}) {
-  container.textContent = '';
-  const src = doc.getElementById(sectionId);
+export function pages(doc) {
+  const list = [];
+  const walk = (el, parent, path) => childSections(el).forEach((sec) => {
+    if (!isPageSec(sec)) { walk(sec, parent, path); return; }
+    const p = { id: sec.id, title: sectionTitle(sec) || 'untitled', level: levelOf(sec) || 1, path, parent, layout: layoutOf(doc, sec.id) };
+    list.push(p);
+    walk(sec, sec.id, path.concat([p.title]));
+  });
+  walk(doc.body, '', []);
+  return list;
+}
+
+/** pageOf is the id of the page that shows a section or block ('' if none). */
+export function pageOf(doc, elementId) {
+  const el = elementId ? doc.getElementById(elementId) : null;
+  for (let s = el && el.closest('section'); s; s = s.parentElement && s.parentElement.closest('section')) if (isPageSec(s)) return s.id;
+  return '';
+}
+
+/** layoutOf is the layout Duckling suggests for a page: data-layout on it or above it, else 'one'. */
+export function layoutOf(doc, pageId) {
+  const el = doc.getElementById(pageId);
+  const at = el && el.closest('[data-layout]');
+  const v = at ? at.getAttribute('data-layout') : '';
+  return LAYOUTS.includes(v) ? v : 'one';
+}
+
+/** blockText is the text a note's offsets count in (UTF-16 indices). */
+export const blockText = (el) => el.textContent;
+
+// pageClone copies a section without the pages nested in it (they are pages
+// of their own). The copy stays in the book's inert document until its
+// pictures point somewhere real: in the live one they would load at once.
+function pageClone(doc, id) {
+  const src = doc.getElementById(id);
   if (!src || src.tagName !== 'SECTION') return null;
+  const sec = src.cloneNode(true);
+  Array.from(sec.querySelectorAll('section')).filter((s) => { const l = levelOf(s); return l >= 1 && l <= 3; }).forEach((s) => s.remove());
+  if (src.closest('section.added')) sec.classList.add('added');
+  return sec;
+}
+
+// shown turns a copied section's ids into data-id (so a book's ids can't
+// clash with the page's own) and points its pictures at resolveImg.
+function shown(container, doc, sec, resolveImg) {
   if (!container.closest('.book')) container.classList.add('book');
   const lang = doc.documentElement.getAttribute('lang');
   if (lang) container.setAttribute('lang', lang);
-  const sec = container.ownerDocument.importNode(src, true);
+  const byId = new Map();
   for (const el of [sec].concat(Array.from(sec.querySelectorAll('[id]')))) {
+    byId.set(el.id, el);
     el.setAttribute('data-id', el.id);
     el.removeAttribute('id');
   }
@@ -121,6 +167,78 @@ export function renderSection(container, doc, sectionId, { resolveImg } = {}) {
     img.setAttribute('decoding', 'async');
   }
   container.appendChild(sec);
+  return byId;
+}
+
+/**
+ * renderPage draws one page: its heading, its blocks and its entries, not
+ * the pages under it. layout overrides the book's data-layout; notes
+ * ({ 'note:<block>' or 'note:<block>@<start>-<end>': text }) are drawn as
+ * .bk-noted (data-note: the keys, space-separated). Returns the drawn
+ * section, or null.
+ */
+export function renderPage(container, doc, pageId, { resolveImg, layout, notes } = {}) {
+  container.textContent = '';
+  const sec = pageClone(doc, pageId);
+  if (!sec) return null;
+  sec.setAttribute('data-layout', LAYOUTS.includes(layout) ? layout : layoutOf(doc, pageId));
+  const byId = shown(container, doc, sec, resolveImg);
+  if (notes) markNotes(byId, notes);
+  return sec;
+}
+
+const NOTE_KEY = /^(?:note:)?([^@]+)(?:@(\d+)-(\d+))?$/;
+function markNotes(byId, notes) {
+  for (const key of Object.keys(notes)) {
+    const m = NOTE_KEY.exec(key);
+    const el = m && typeof notes[key] === 'string' && notes[key] ? byId.get(m[1]) : null;
+    if (!el) continue;
+    const k = key.startsWith('note:') ? key : 'note:' + key;
+    // Offsets that don't fit the block any more fall back to the whole block.
+    if (m[2] !== undefined && +m[2] < +m[3] && +m[3] <= blockText(el).length && markRange(el, +m[2], +m[3], k)) continue;
+    el.classList.add('bk-noted', 'whole');
+    el.setAttribute('data-note', ((el.getAttribute('data-note') || '') + ' ' + k).trim());
+    el.tabIndex = 0;
+  }
+}
+
+// markRange wraps the text from start to end (offsets in blockText) in
+// spans, one per text node it crosses. False when only spaces are there.
+function markRange(el, start, end, key) {
+  const segs = [];
+  let pos = 0;
+  const w = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let t; (t = w.nextNode());) {
+    const a = Math.max(start, pos), b = Math.min(end, pos + t.data.length);
+    if (a < b && /\S/.test(t.data.slice(a - pos, b - pos))) segs.push([t, a - pos, b - pos]);
+    pos += t.data.length;
+  }
+  segs.forEach(([t, a, b], i) => {
+    let node = t;
+    if (a > 0) node = node.splitText(a);
+    if (b - a < node.data.length) node.splitText(b - a);
+    const span = el.ownerDocument.createElement('span');
+    span.className = 'bk-noted';
+    span.setAttribute('data-note', key);
+    if (!i) span.tabIndex = 0;
+    node.replaceWith(span);
+    span.appendChild(node);
+  });
+  return segs.length > 0;
+}
+
+/**
+ * renderSection draws one section with everything under it (Duckling's
+ * preview). Ids become data-id, so a book's ids can't
+ * clash with the page's own. resolveImg(path) gives a picture's address.
+ * It returns the drawn section, or null when there is no such section.
+ */
+export function renderSection(container, doc, sectionId, { resolveImg } = {}) {
+  container.textContent = '';
+  const src = doc.getElementById(sectionId);
+  if (!src || src.tagName !== 'SECTION') return null;
+  const sec = src.cloneNode(true);   // inert until shown() has pointed its pictures
+  shown(container, doc, sec, resolveImg);
   return sec;
 }
 
@@ -245,7 +363,8 @@ function snippet(text, res) {
  * section's headings (its own and those above it) count as its text, and
  * so do the notes on its blocks (notes: { blockId: text }). Results whose
  * own heading matches come first, then book order. Each has a snippet
- * (escaped HTML, matches in <mark>) and blockId, the block it came from.
+ * (escaped HTML, matches in <mark>), blockId (the block it came from) and
+ * pageId (the page showing that block).
  */
 export function search(doc, query, notes = {}) {
   const res = terms(query);
@@ -281,7 +400,7 @@ export function search(doc, query, notes = {}) {
     const path = [];
     for (let p = s.parent; p; p = p.parent) path.unshift(p.title);
     out.push({
-      sectionId: s.id, title: s.title || 'untitled', path, blockId: best.id || s.headId,
+      sectionId: s.id, title: s.title || 'untitled', path, blockId: best.id || s.headId, pageId: pageOf(doc, best.id || s.id),
       snippet: snippet(best.text, res), score: headHits * 10 + bestN, order: s.order, headHits
     });
   }
@@ -290,37 +409,108 @@ export function search(doc, query, notes = {}) {
   return out;
 }
 
+/**
+ * highlight marks the words of a query found in a drawn element (<mark>),
+ * and returns the first mark, or null. Matches across tags aren't marked.
+ */
+export function highlight(el, query) {
+  const res = terms(query);
+  const nodes = [];
+  const w = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let t; (t = w.nextNode());) nodes.push(t);
+  let first = null;
+  for (const t of nodes) {
+    const m = foldMap(t.data);
+    const spans = [];
+    for (const re of res) {
+      re.lastIndex = 0;
+      let x;
+      while ((x = re.exec(m.text))) spans.push([m.at[x.index + x[1].length], m.at[x.index + x[0].length]]);
+    }
+    spans.sort((a, b) => a[0] - b[0]);
+    // From the end, so the offsets before stay right; overlaps are skipped.
+    let end = Infinity, earliest = null;
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const [a, b] = spans[i];
+      if (b > end || a >= b) continue;
+      const mid = t.splitText(a);
+      mid.splitText(b - a);
+      const mk = el.ownerDocument.createElement('mark');
+      mid.replaceWith(mk);
+      mk.appendChild(mid);
+      end = a;
+      earliest = mk;
+    }
+    if (!first) first = earliest;
+  }
+  return first;
+}
+
 // ---- export ------------------------------------------------------------------------------
 
 /**
- * exportHTML makes one standalone page of some sections (with what's under
- * them), in book order: pictures inlined as data: URLs, MotherGoose's
+ * exportHTML makes one standalone page of some sections (with everything
+ * under them), in book order: pictures inlined as data: URLs, MotherGoose's
  * tokens and the book styles inlined, and following the theme when
  * MotherGoose serves it. It passes MotherGoose's self-contained check.
  */
-export async function exportHTML(doc, sectionIds, { title = '', lang = '', resolveImg } = {}) {
-  const want = new Set(sectionIds);
-  // In book order; a section inside another one already chosen comes with it.
-  const chosenAbove = (s) => { for (let p = s.parentElement; p; p = p.parentElement) if (p.tagName === 'SECTION' && want.has(p.id)) return true; return false; };
-  const picked = Array.from(doc.querySelectorAll('section')).filter((s) => want.has(s.id) && !chosenAbove(s));
+export function exportHTML(doc, sectionIds, { title = '', lang = '', resolveImg } = {}) {
+  return exportParts([{ doc, ids: sectionIds, resolveImg, whole: true }], title, lang);
+}
+
+/**
+ * exportPages is exportHTML for pages and entries as the reader shows them
+ * (a page without the pages under it), from one book or several:
+ * parts = [{ doc, ids, resolveImg, layout }] (layout: the reader's override).
+ */
+export function exportPages(parts, { title = '', lang = '' } = {}) {
+  return exportParts(parts, title, lang);
+}
+
+async function exportParts(parts, title, lang) {
   const [tokens, bookCss] = await Promise.all(['/_mg/tokens.css', '/_mg/book.css'].map((u) =>
     fetch(u).then((r) => { if (!r.ok) throw new Error('Couldn\'t load ' + u); return r.text(); })));
+  const l = lang || parts[0].doc.documentElement.getAttribute('lang') || 'en';
   const main = document.createElement('main');
   main.className = 'book';
-  picked.forEach((s) => main.appendChild(document.importNode(s, true)));
+  const imgs = [];
+  parts.forEach((p, n) => {
+    const want = new Set(p.ids);
+    const out = [];
+    // In book order; what an earlier pick already holds isn't added twice.
+    for (const s of Array.from(p.doc.querySelectorAll('section')).filter((x) => want.has(x.id))) {
+      if (out.some((o) => o.id === s.id || o.querySelector('#' + CSS.escape(s.id)))) continue;
+      const sec = p.whole ? s.cloneNode(true) : pageClone(p.doc, s.id);
+      if (!p.whole) sec.setAttribute('data-layout', LAYOUTS.includes(p.layout) ? p.layout : layoutOf(p.doc, s.id));
+      out.push(sec);
+    }
+    const partLang = p.doc.documentElement.getAttribute('lang');
+    out.forEach((sec) => {
+      if (partLang && partLang !== l) sec.setAttribute('lang', partLang);
+      // Several books can share ids: each book's get its own prefix.
+      if (parts.length > 1) {
+        for (const el of [sec].concat(Array.from(sec.querySelectorAll('[id]')))) el.id = 'k' + n + '-' + el.id;
+        sec.querySelectorAll('a[href^="#"]').forEach((a) => a.setAttribute('href', '#k' + n + '-' + a.getAttribute('href').slice(1)));
+      }
+      sec.querySelectorAll('img').forEach((img) => {
+        const url = p.resolveImg ? p.resolveImg(img.getAttribute('src')) : img.getAttribute('src');
+        img.removeAttribute('src');   // until its data: URL is in: in the live document it would load
+        imgs.push([img, url]);
+      });
+      main.appendChild(sec);
+    });
+  });
   // Links to parts of the book that aren't in this page go nowhere.
   const ids = new Set(Array.from(main.querySelectorAll('[id]')).map((e) => e.id));
   main.querySelectorAll('a[href]').forEach((a) => { if (!ids.has(a.getAttribute('href').slice(1))) a.removeAttribute('href'); });
   const cache = new Map();
-  await Promise.all(Array.from(main.querySelectorAll('img')).map(async (img) => {
-    const path = img.getAttribute('src');
-    if (!cache.has(path)) cache.set(path, dataURL(resolveImg ? resolveImg(path) : path));
-    img.setAttribute('src', await cache.get(path));
+  await Promise.all(imgs.map(async ([img, url]) => {
+    if (!cache.has(url)) cache.set(url, dataURL(url));
+    img.setAttribute('src', await cache.get(url));
   }));
-  const l = lang || doc.documentElement.getAttribute('lang') || 'en';
   return '<!doctype html>\n<html lang="' + esc(l) + '">\n<head>\n<meta charset="utf-8">\n' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="mothergoose" content="theme">\n' +
-    '<title>' + esc(title || doc.title || 'Book') + '</title>\n' +
+    '<title>' + esc(title || parts[0].doc.title || 'Book') + '</title>\n' +
     // Fonts are left out: their files can't be inside the page. MotherGoose
     // adds them back when it serves the page; on its own it uses the fallbacks.
     '<style>\n' + tokens.replace(/@font-face\s*\{[^}]*\}/g, '') + '\n</style>\n<style>\n' + bookCss + '\n</style>\n</head>\n' +

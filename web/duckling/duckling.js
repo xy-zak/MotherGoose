@@ -2,21 +2,25 @@
 // (docs/DUCKLING.md). The PDF is read here, in the browser, and nothing is
 // sent anywhere until save.
 //
-// This module opens and reads the PDF, draws the steps, and handles clicks
-// and keys. review.js has the styles and contents steps, save.js the last one.
+// This module opens and reads the PDF (or a saved book, to edit it), draws
+// the steps, and handles clicks and keys. review.js has the styles and
+// contents steps, save.js the last one, tutorial.js the tour.
 import * as pdfjsLib from '/_mg/vendor/pdfjs-4.10.38/pdf.min.mjs';
-import { $, aboutOverlay, anyOverlayOpen, attempt, confirmDialog, enc, esc, fitBar, ic, keysList, notice, overlay, shortcutAllowed, toast, withIcon } from '/_mg/ui.js';
+import { $, aboutOverlay, anyOverlayOpen, attempt, confirmDialog, dashboardUrl, enc, esc, fitBar, ic, keysList, overlay, shortcutAllowed, toast, withIcon } from '/_mg/ui.js';
 import { switchLinks } from '/_mg/fx.js';
 import { readPdf } from './read.js';
 import { D, app, STEPS } from './state.js';
 import * as review from './review.js';
 import * as save from './save.js';
+import { tutorial } from './tutorial.js';
 
 const LIB = '/_mg/vendor/pdfjs-4.10.38/';
 pdfjsLib.GlobalWorkerOptions.workerSrc = LIB + 'pdf.worker.min.mjs';
 
 const view = $('view'), steps = $('steps'), picker = $('picker');
 let loading = null;   // PDF.js's loading task, while the PDF opens
+let reading = '';     // the name of the PDF being read
+let insertAt = '';    // the section a PDF being picked goes into (editing a book)
 
 // ---- open and read -----------------------------------------------------------------
 
@@ -28,12 +32,12 @@ const openView = () =>
     '<button type="button" class="dk-drop" data-act="pick" title="Choose a PDF from this computer (o)">' + ic('upload', 'lg') +
       '<b>drop a PDF here, or press to choose one</b>' +
       '<span class="mg-muted mg-small">It is read on this computer: nothing is sent anywhere until you save.</span></button>' +
-    (D.analysis ? '<p class="mg-muted mg-small">The book from ' + esc(D.name) + ' is still open: pick a step above to go back to it.</p>' : '') +
+    (D.doc ? '<p class="mg-muted mg-small">The book ' + esc(D.title) + ' is still open: pick a step above to go back to it.</p>' : '') +
   '</section></div>';
 
 const readView = () =>
   '<div class="dk-narrow"><section class="mg-panel"><div class="mg-panel-title"><span class="t">' + ic('search') + 'Reading</span></div>' +
-    '<p class="dk-file">' + ic('kind-pdf') + '<span>' + esc(D.name) + '</span></p>' +
+    '<p class="dk-file">' + ic('kind-pdf') + '<span>' + esc(reading) + '</span></p>' +
     '<progress id="readBar" max="1" value="0"></progress>' +
     '<p id="readText" class="mg-muted">opening…</p>' +
     '<div class="dk-actions"><button type="button" class="mg-btn" data-act="cancel" title="Stop reading (esc)">' + withIcon('close', 'cancel') + '</button></div>' +
@@ -52,7 +56,7 @@ async function askPassword(again) {
   let input = null;
   const v = await overlay({
     title: 'Password', icon: 'only',
-    body: '<p>' + (again ? 'That password isn\'t right. Try again.' : esc(D.name) + ' is protected by a password.') + '</p>' +
+    body: '<p>' + (again ? 'That password isn\'t right. Try again.' : esc(reading) + ' is protected by a password.') + '</p>' +
       '<form><label class="mg-field"><span>Password</span><input class="mg-input" type="password" autocomplete="off"></label></form>',
     actions: [{ label: 'cancel', value: null, kind: 'quiet', icon: 'close' }, { label: 'open', value: 'ok', kind: 'primary', icon: 'check' }],
     onOpen: (d) => {
@@ -64,60 +68,92 @@ async function askPassword(again) {
   return v === 'ok' ? input.value : null;
 }
 
-/** openPdf reads a PDF (a File or Blob) and goes on to the styles. from: where in a campaign it came from. */
-async function openPdf(blob, name, from = null) {
-  if (D.dirty && !(await confirmDialog('Open another PDF', 'The book from ' + D.name + ' isn\'t saved. Open another PDF and lose it?', 'open another', { icon: 'upload' }))) return;
-  if (D.pdf) D.pdf.destroy();
-  review.reset();
-  Object.assign(D, { file: blob, name, from, pdf: null, analysis: null, doc: null, edits: [], sel: '', page: 1, dirty: false, saved: null });
-  if (from) D.session = from.session;
+/**
+ * readFile reads a PDF (a File or Blob) on the read step: { pdf, analysis,
+ * meta }, or null when it was cancelled or couldn't be read (then it goes
+ * to the step back).
+ */
+async function readFile(blob, name, back) {
+  reading = name;
   go('read');
   const abort = D.abort = new AbortController();
-  loading = pdfjsLib.getDocument({
+  const task = loading = pdfjsLib.getDocument({
     data: new Uint8Array(await blob.arrayBuffer()),   // a copy: PDF.js hands it to its worker
     isEvalSupported: false,   // never compile code from inside a PDF
     enableXfa: false,
     standardFontDataUrl: LIB + 'standard_fonts/'
   });
-  const task = loading;
   task.onPassword = (update, reason) => askPassword(reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD)
     .then((pw) => { if (pw === null) cancel(); else update(pw); });
+  let pdf = null;
   try {
-    D.pdf = await task.promise;
+    pdf = await task.promise;
     loading = null;
-    progress(0, D.pdf.numPages);
+    progress(0, pdf.numPages);
     const [analysis, meta] = await Promise.all([
-      readPdf(D.pdf, { onProgress: progress, signal: abort.signal }),
-      D.pdf.getMetadata().catch(() => null)
+      readPdf(pdf, { onProgress: progress, signal: abort.signal }),
+      pdf.getMetadata().catch(() => null)
     ]);
-    if (abort.signal.aborted) return;
-    D.analysis = analysis;
-    D.roles = Object.fromEntries(analysis.styles.map((s) => [s.key, s.role]));
-    D.pageModes = Object.fromEntries(analysis.pages.map((p) => [p.n, p.mode]));
-    D.lang = analysis.language === 'und' ? '' : analysis.language;   // not sure: save asks
-    // The PDF's own title, unless it's only a file name ("Microsoft Word - x.doc").
-    const t = String((meta && meta.info && meta.info.Title) || '').trim();
-    D.title = t && !/\.\w{2,4}$/.test(t) ? t : name.replace(/\.pdf$/i, '');
-    D.dirty = true;
-    review.rebuild();
-    go('styles');
+    if (abort.signal.aborted) { pdf.destroy(); return null; }
+    return { pdf, analysis, meta };
   } catch (e) {
-    if (abort.signal.aborted) return;   // cancelled: already back at open
+    if (pdf) pdf.destroy();
+    if (abort.signal.aborted) return null;   // cancelled: already gone back
     loading = null;
-    go('open');
+    go(back);
     toast('Couldn\'t read ' + name + ': ' + e.message, true);
+    return null;
   }
+}
+
+// The PDF's own title, unless it's only a file name ("Microsoft Word - x.doc").
+function titleOf(meta, name) {
+  const t = String((meta && meta.info && meta.info.Title) || '').trim();
+  return t && !/\.\w{2,4}$/.test(t) ? t : name.replace(/\.pdf$/i, '');
+}
+
+/** openPdf reads a PDF and goes on to the styles, to make a book of it. from: where in a campaign it came from. */
+async function openPdf(blob, name, from = null) {
+  if (D.dirty && !(await confirmDialog('Open another PDF', 'The book from ' + D.name + ' isn\'t saved. Open another PDF and lose it?', 'open another', { icon: 'upload' }))) return;
+  review.reset();
+  Object.assign(D, { file: blob, name, from, book: null, inserts: [], pdf: null, analysis: null, doc: null, edits: [], sel: '', page: 1, dirty: false, saved: null });
+  if (from) D.session = from.session;
+  const r = await readFile(blob, name, 'open');
+  if (!r) return;
+  const { analysis, meta } = r;
+  D.pdf = r.pdf;
+  D.analysis = analysis;
+  D.roles = Object.fromEntries(analysis.styles.map((s) => [s.key, s.role]));
+  D.pageModes = Object.fromEntries(analysis.pages.map((p) => [p.n, p.mode]));
+  D.lang = analysis.language === 'und' ? '' : analysis.language;   // not sure: save asks
+  D.title = titleOf(meta, name);
+  D.dirty = true;
+  review.rebuild();
+  go('styles');
+}
+
+/** insertPdf reads a PDF to go into the book being edited, at the end of section at. */
+async function insertPdf(blob, name, at) {
+  const r = await readFile(blob, name, 'contents');
+  if (!r) return;
+  let k = 1;   // its pictures' names start add<k>-, which nothing in the book has yet
+  while (D.book.html.includes('images/add' + k + '-') || D.inserts.some((i) => i.prefix === 'add' + k + '-')) k++;
+  D.inserts.push({ name, title: titleOf(r.meta, name), pdf: r.pdf, analysis: r.analysis, prefix: 'add' + k + '-',
+    roles: Object.fromEntries(r.analysis.styles.map((s) => [s.key, s.role])),
+    pageModes: Object.fromEntries(r.analysis.pages.map((p) => [p.n, p.mode])) });
+  review.useLastInsert();
+  D.edits.push({ op: 'insert', id: at, n: D.inserts.length - 1 });
+  D.dirty = true;
+  review.rebuild();
+  go('styles');
 }
 
 function cancel() {
   if (D.abort) D.abort.abort();
   if (loading) loading.destroy();
   loading = null;
-  if (D.pdf) D.pdf.destroy();
-  D.pdf = null;
-  D.analysis = null;
-  go('open');
-  toast('Stopped reading ' + D.name);
+  go(D.book ? 'contents' : 'open');
+  toast('Stopped reading ' + reading);
 }
 
 // A PDF from a campaign: /duckling?session=…&scope=…&file=….pdf
@@ -128,7 +164,21 @@ async function fromCampaign(session, scope, file) {
   await openPdf(await r.blob(), file, { session, scope, file });
 }
 
-function pick() {
+// A saved book, to edit: /duckling?session=…&scope=…&book=….duck
+async function openBook(session, scope, name) {
+  const base = '/s/' + enc(session) + '/' + enc(scope) + '/' + enc(name) + '/';
+  const [r, src] = await Promise.all([
+    fetch(base + 'book.html', { cache: 'no-store' }).catch(() => null),
+    fetch(base + 'source.pdf', { method: 'HEAD' }).catch(() => null)
+  ]);
+  if (!r || !r.ok) { toast('Couldn\'t get ' + name + ' from the campaign' + (r ? ': ' + r.statusText : '') + '.', true); return; }
+  review.useBook({ session, scope, name, source: !!(src && src.ok) }, await r.text());
+  go('contents');
+}
+
+// pick asks for a PDF: to make a book of, or (at: a section id) to insert there.
+function pick(at = '') {
+  insertAt = at;
   picker.value = '';
   picker.click();
 }
@@ -139,7 +189,7 @@ function drawSteps() {
   const at = STEPS.findIndex((s) => s[0] === D.step);
   const next = at >= 2 && at < 4 && STEPS[at + 1];
   steps.innerHTML = STEPS.map(([id, label, icon], i) => {
-    const can = id === D.step || id === 'open' || (id !== 'read' && !!D.analysis);
+    const can = id === D.step || id === 'open' || (id === 'styles' ? !!D.analysis : id !== 'read' && !!D.doc);
     return '<button type="button" class="dk-step" data-act="step" data-step="' + id + '"' + (id === D.step ? ' aria-current="step"' : '') + (can ? '' : ' disabled') + '>' +
       '<span class="n">' + (i + 1) + '</span>' + withIcon(icon, label) + '</button>';
   }).join('') +
@@ -149,9 +199,10 @@ function drawSteps() {
 let fitHead = null;
 function drawHead() {
   if (!fitHead) fitHead = fitBar(document.querySelector('header.mg-head'));
-  $('bookSeg').innerHTML = D.name ? ic(D.analysis ? 'kind-book' : 'kind-pdf') + '<span class="label">' + esc(D.analysis ? D.title : D.name) + '</span>' : '<span class="label mg-muted">no PDF open</span>';
-  $('dashLink').href = '/admin' + (D.session ? '#/s/' + enc(D.session) : '');
-  document.title = (D.name ? (D.analysis ? D.title : D.name) + ' · ' : '') + 'Duckling';
+  const shown = D.doc ? D.title : D.name;
+  $('bookSeg').innerHTML = shown ? ic(D.doc ? 'kind-book' : 'kind-pdf') + '<span class="label">' + esc(shown) + '</span>' : '<span class="label mg-muted">no PDF open</span>';
+  $('dashLink').href = dashboardUrl(D.session);
+  document.title = (shown ? shown + ' · ' : '') + 'Duckling';
 }
 
 function render() {
@@ -173,19 +224,22 @@ app.go = go;
 
 // ---- help ---------------------------------------------------------------------------
 
-function helpOverlay() {
+async function helpOverlay() {
   const keys = [
     ['o', 'open a PDF (first step)'], ['↑ ↓', 'move through the sections (contents)'], ['← →', 'previous or next page (contents)'],
     ['F2', 'rename the section'], ['alt ← →', 'raise or lower its level'], ['m', 'merge it into the one before'],
     ['delete', 'delete it'], ['ctrl z', 'undo the last change to the contents'], ['?', 'this help'], ['esc', 'close a popup, or stop reading']
   ];
-  return overlay({
+  const v = await overlay({
     title: 'Help', icon: 'help',
     body: '<p><b>Duckling</b> makes a <b>book</b> from a PDF in five steps: open it, let Duckling read it, check the <b>styles</b> (which text is a heading and which is body text), tidy the <b>contents</b>, and save it into a campaign.</p>' +
       '<p>The words are never changed. When something comes out wrong, a role, or keeping a page as a <b>picture</b>, usually fixes it, and players can always see the <b>original page</b>.</p>' +
+      '<p>To change a saved book, use <b>⋯ → edit in Duckling</b> on its row in the dashboard. <b>insert a PDF here</b> then adds a smaller PDF under any section.</p>' +
+      '<p><b>New here?</b> The <b>Duckling tutorial</b> walks through every step.</p>' +
       '<hr class="mg-rule"><div class="mg-section-label">Keyboard shortcuts</div>' + keysList(keys),
-    actions: [{ label: 'close', value: null, kind: 'primary', icon: 'check' }]
+    actions: [{ label: 'Duckling tutorial', value: 'tour', kind: 'primary', icon: 'tutorial' }]
   });
+  if (v === 'tour') tutorial();
 }
 
 // ---- clicks, keys and drops -----------------------------------------------------------------
@@ -193,7 +247,8 @@ function helpOverlay() {
 const ACTS = Object.assign({
   about: () => aboutOverlay(),
   help: helpOverlay,
-  pick,
+  pick: () => pick(),
+  insert: () => pick(D.sel),
   cancel,
   step: (el) => (D.step === 'read' && el.dataset.step !== 'read' ? cancel() : go(el.dataset.step))
 }, review.acts, save.acts);
@@ -209,7 +264,11 @@ function dispatch(e) {
 }
 ['click', 'change', 'submit'].forEach((t) => document.addEventListener(t, dispatch));
 
-picker.addEventListener('change', () => { if (picker.files[0]) attempt(openPdf)(picker.files[0], picker.files[0].name); });
+picker.addEventListener('change', () => {
+  const f = picker.files[0];
+  if (f && insertAt) attempt(insertPdf)(f, f.name, insertAt);
+  else if (f) attempt(openPdf)(f, f.name);
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && D.step === 'read' && !document.querySelector('dialog[open]')) { cancel(); return; }
@@ -255,8 +314,8 @@ switchLinks();
 const q = new URLSearchParams(location.search);
 D.session = q.get('session') || '';
 render();
-if (q.get('book')) {
-  notice({ text: 'Editing a saved book comes in a later version of Duckling. For now, make it again from its PDF.', icon: 'info', ms: 15000 });
+if (D.session && q.get('scope') && q.get('book')) {
+  attempt(openBook)(D.session, q.get('scope'), q.get('book'));
 } else if (D.session && q.get('scope') && q.get('file')) {
   attempt(fromCampaign)(D.session, q.get('scope'), q.get('file'));
 }

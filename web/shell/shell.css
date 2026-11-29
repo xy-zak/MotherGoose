@@ -153,6 +153,9 @@ body.mg-full { --notice-top: calc(var(--tab-h) * .75 + 8px); }
 
 .bar-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); font: 500 var(--fs-body)/1 var(--font); cursor: pointer; }
 .bar-btn:hover { background: var(--surface); }
+.bar-btn:disabled { color: var(--muted); cursor: default; background: none; }
+/* The referee view of a campaign that isn't live: said in words, where LIVE would be. */
+.mg-head .mg-btn.notlive { color: var(--warn-ink); border-color: var(--warn); background: none; }
 
 /* Full screen: only a slim tab strip and the shrink button remain. */
 body.mg-full .info { display: none; }
@@ -174,6 +177,8 @@ body.mg-full .pick-btn { font-size: var(--fs-small); }
   /* No room for the session name next to full-size buttons: it's in the
      details popup (tap LIVE) instead of leaving an empty box. */
   .info .session { display: none !important; }
+  /* The referee view's campaign picker stays: there's no other way to it. */
+  .info.host .session { display: inline-flex !important; }
   /* Phones: bar buttons and group labels show their icons only. */
   .tab-group .lbl, .info .mg-actions .mg-i ~ .lbl, #fullBtn .mg-i ~ .lbl {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -184,7 +189,7 @@ body.mg-full .pick-btn { font-size: var(--fs-small); }
   .info .whoami:not(.ask) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* With no name picked, "who are you?" keeps its words: it's the first thing to do. */
   .info .whoami.ask .lbl { position: static; width: auto; height: auto; clip-path: none; }
-  #viewAsBtn .lbl, #pagesBtn .lbl { display: none; }
+  #viewAsBtn .lbl, #pagesBtn .lbl, #pointBtn .lbl { display: none; }
   .info .whoami .sm-name { display: inline; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--text); }
   #filterBtn .lbl { display: none; }   /* the icon, shaded while a filter is on */
 }

@@ -17,7 +17,7 @@ import (
 const forbiddenPage = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MotherGoose</title><link rel="stylesheet" href="/_mg/theme.css"><script src="/_mg/prefs.js"></script>
 <body class="mg-center"><main class="mg-notice"><p class="mg-eyebrow">%d · %s</p>
-<h1>%s</h1><p>%s</p><p><a class="mg-btn players" href="/">Go to the player dashboard</a></p></main></body>`
+<h1>%s</h1><p>%s</p><p><a class="mg-btn players" href="/">Go to the player view</a></p></main></body>`
 
 func (s *Server) forbid(w http.ResponseWriter, r *http.Request, msg string) {
 	s.forbidPage(w, r, "Host only", "Not from this device", msg)

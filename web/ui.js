@@ -176,6 +176,16 @@ export function viewUrl(sessionId, f, bust, player, edit) {
 }
 
 /**
+ * refereeUrl opens a page in the referee view (the player view on the host),
+ * in the same tab: its campaign, live or not, with its tab selected and, for
+ * a per-player page, that player's copy.
+ */
+export const refereeUrl = (sessionId, f, player) => '/?campaign=' + enc(sessionId) +
+  (f ? '&page=' + enc(f.scope + '/' + f.name) : '') + (player ? '&who=' + enc(player) : '');
+/** dashboardUrl is the referee's dashboard, open on a campaign (none: the one it had). */
+export const dashboardUrl = (sessionId) => '/admin' + (sessionId ? '#/s/' + enc(sessionId) : '');
+
+/**
  * filledUrl downloads a copy with the entries baked in (referee only).
  * HTML is exported by the server; a PDF is filled in by the viewer, which
  * downloads it by itself once its fields are loaded (so it opens in a tab).
@@ -357,10 +367,12 @@ export function attempt(fn) {
  *   title:    heading text
  *   body:     HTML string or a Node
  *   actions:  [{ label, value, kind: 'primary'|'danger solid'|'quiet'|'', icon,
- *                href?, download?, side: 'left', more: true, keepOpen: true }]
+ *                href?, download?, switch?, side: 'left', more: true, keepOpen: true }]
  *             The footer follows R3: side 'left' actions on the left, "more"
  *             actions in a "more…" menu beside them, the rest on the right.
- *             A link with keepOpen opens without closing the popup.
+ *             A link opens a new tab, unless it's a download or has switch
+ *             (fx.js: another of MotherGoose's screens, in this tab). One
+ *             with keepOpen opens without closing the popup.
  *   size:     '' | 'wide' | 'xwide' (wide: true is the same as 'wide')
  *   tone:     'danger' frames the whole overlay in red
  *   onOpen:   called with the dialog element once it is shown
@@ -391,6 +403,7 @@ export function overlay({ title, body, actions = [], tone = '', onOpen, wide = f
       if (a.href) {
         el.href = a.href;
         if (a.download) el.setAttribute('download', '');
+        else if (a.switch) el.dataset.switch = a.switch;
         else { el.target = '_blank'; el.rel = 'noopener'; }
         if (!a.keepOpen) el.addEventListener('click', () => d.close());
       } else {
@@ -427,6 +440,14 @@ export function overlay({ title, body, actions = [], tone = '', onOpen, wide = f
         else result = null;
       });
     };
+    // A link that leaves this page in the same tab asks canClose first too.
+    if (canClose) d.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-switch]');
+      if (!a || allowed || a.target || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      Promise.resolve(canClose(null)).then((ok) => { if (ok) { allowed = true; a.click(); } });
+    }, true);
     d.addEventListener('close', () => { d.remove(); resolve(result); });
     document.body.appendChild(d);
     d.showModal();

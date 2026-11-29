@@ -1,6 +1,7 @@
-// Player view (also used by the referee on the host): one tab per page of the
-// live campaign, each in a kept-alive iframe so switching tabs never loses
-// scroll position.
+// Player view: one tab per page of the live campaign, each in a kept-alive
+// iframe so switching tabs never loses scroll position. On the host it is the
+// referee view: any campaign, live or not (?campaign=), with the referee's
+// pages too, and a combined tab with every book of the campaign.
 //
 // Per-player pages: each player picks their name from the campaign's party
 // (kept by a cookie the server sets) and sees their own copy. The referee
@@ -13,9 +14,9 @@
 // the keyboard and full screen. state.js holds what's loaded; tabs.js, who.js
 // and tutorial.js are the rest.
 import {
-  $, aboutOverlay, agoText, allTags, api, campaignTitle, enc, isPage, attempt, audienceText, chips, esc, fitBar, ic, isHidden, isOnly,
+  $, aboutOverlay, agoText, allTags, api, campaignTitle, dashboardUrl, enc, isPage, attempt, audienceText, chips, esc, fitBar, ic, isHidden, isOnly,
   keysList, KIND_NAME, kv, listenEvents, liveTag, notice, overlay, PER_PLAYER_HINT, perPlayerTag,
-  playerName, popMenu, SCOPE, scopeTag, shortcutAllowed, SHORTCUTS_NOTE, size, titleOf,
+  playerName, popMenu, SCOPE, scopeTag, shortcutAllowed, SHORTCUTS_NOTE, size, titleOf, toast,
   viewUrl, when, withIcon
 } from '/_mg/ui.js';
 import { tourRunning } from '/_mg/tour.js';
@@ -28,12 +29,19 @@ import { markSeen, primeSeen, seenState } from './seen.js';
 // The top bar stays on one line: button words, then labels, give way (ui.js).
 const fitHead = fitBar($('info'));
 import { announce, dismissNotice, onServerMessage } from './notices.js';
-import { tutorial } from './tutorial.js';
+import { tourName, tutorial } from './tutorial.js';
 import { isJumpKey, quickJump } from '/_mg/jump.js';
 
 const FULL_KEY = 'mg-full';      // full screen, kept for the campaign it was chosen in
 const VIEW_AS_KEY = 'mg-view-as';
 const pickKey = () => 'mg-pick:' + (S.session ? S.session.id : '');
+
+// The referee view (the host) takes ?campaign= (the campaign shown; none:
+// the live one), &page=<scope>/<file> (the tab) and &who=<player> (that
+// player's copy). Players' devices get the live campaign whatever it says.
+const params = new URLSearchParams(location.search);
+let want = params.get('campaign') || null;
+let urlPage = params.get('page'), urlWho = params.get('who');
 
 // The referee's preview as a player, and whose copy each page shows, are
 // kept for this tab (sessionStorage), so a reload doesn't lose them.
@@ -56,6 +64,36 @@ function copyFor(f) {
     return S.players.some((x) => x.id === p) ? p : '';
   }
   return whoNow() || null;
+}
+
+// The combined tab (host only): every book of the campaign in one reader,
+// always the last tab. Its "modified" changes when a book comes, goes or is
+// replaced, so its frame reloads like a viewer's.
+function withCombined(files) {
+  const books = files.filter((f) => f.kind === 'book');
+  if (!S.isHost || previewing() || books.length < 2) return files;
+  return files.concat({ scope: 'gm', name: 'combined', title: 'combined', kind: 'book', combined: true, tags: [], perPlayer: false,
+    description: 'Every book of this campaign in one reader: one search, and notes and favourites that show in each book too.',
+    modified: books.map((f) => fileKey(f) + '@' + f.modified).join(',') });
+}
+
+// Where a tab's frame loads from: the page or its viewer, or for the
+// combined tab the book reader with every book, in tab order.
+function frameUrl(f, who, bust) {
+  if (!f.combined) return viewUrl(S.session.id, f, bust, who, S.isHost && !previewing());
+  return '/_mg/viewer/book.html?' + S.files.filter((x) => x.kind === 'book' && !x.combined)
+    .map((x) => 'src=' + enc('/s/' + enc(S.session.id) + '/' + x.scope + '/' + enc(x.name))).join('&');
+}
+
+// The address says what is shown, so a reload or a copied link comes back to
+// it: ?campaign=&page=&who= on the host, the tab in the hash on players' devices.
+function setUrl() {
+  const f = activeFile();
+  const q = new URLSearchParams();
+  if (want) q.set('campaign', want);
+  if (f && S.isHost) { q.set('page', fileKey(f)); if (copyFor(f)) q.set('who', copyFor(f)); }
+  const hash = f && !S.isHost ? '#' + encodeURIComponent(fileKey(f)) : '';
+  try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + hash); } catch (e) {}
 }
 
 // The frames that may exist right now, so nothing stale survives a roster,
@@ -87,8 +125,12 @@ function dropFrame(k) {
 
 async function load() {
   let d;
-  const as = S.viewAs !== null ? '?as=' + enc(S.viewAs) : '';   // the server only honours it for the host
-  try { d = await api('GET', '/api/active' + as); } catch (e) { return; }  // the event socket says when it's back
+  const q = new URLSearchParams();   // the server only honours these for the host
+  if (want) q.set('campaign', want);
+  if (S.viewAs !== null) q.set('as', S.viewAs);
+  try { d = await api('GET', '/api/active' + (q.toString() ? '?' + q : '')); } catch (e) { return; }  // the event socket says when it's back
+  // The campaign shown was deleted: back to the live one.
+  if (want && d.isHost && !d.session) { want = null; setUrl(); return load(); }
   const newId = d.session ? d.session.id : null;
   const oldId = S.session ? S.session.id : null;
   const was = S.session;
@@ -104,6 +146,9 @@ async function load() {
     try { full = localStorage.getItem(FULL_KEY) || ''; } catch (e) {}
     if (newId && full === newId && !document.body.classList.contains('mg-full')) setFull(true, false);
   }
+  // The tab and copy in the address, on the first load.
+  if (urlPage) { S.active = urlPage; if (urlWho) S.pick.set(urlPage, urlWho); }
+  urlPage = urlWho = null;
   // What was there before, to tell players about pages that arrive (or are
   // replaced) while they watch. Not on the first load, a session change or
   // a reconnect, when "new" would mean everything.
@@ -111,10 +156,12 @@ async function load() {
     ? new Map(S.serverFiles.map((f) => [fileKey(f), f.modified])) : null;
   wasUp = S.serverUp;
   S.session = d.session;
-  S.serverFiles = d.files || [];
-  S.files = arrange(S.serverFiles);
+  S.live = !!d.live;
   S.isHost = !!d.isHost;
   if (!S.isHost) S.viewAs = null;
+  else if (d.session && !S.live && S.viewAs !== null) { setViewAs(null); return; }   // nothing for a player to see
+  S.serverFiles = withCombined(d.files || []);
+  S.files = arrange(S.serverFiles);
   S.players = d.players || [];
   S.me = d.me || null;
   // The open page went away (deleted, or no longer shown to this device):
@@ -133,7 +180,7 @@ async function load() {
     // The viewers aren't told when their file is replaced: reload them.
     if (!isPage(f) && S.versions.get(k) !== f.modified) {
       S.versions.set(k, f.modified);
-      fr.src = viewUrl(S.session.id, f, f.modified, fr.dataset.who);
+      fr.src = frameUrl(f, fr.dataset.who, f.modified);
     }
   });
   if (S.session && !S.isHost) {
@@ -144,7 +191,8 @@ async function load() {
   if (now !== lastShown || !S.loaded) { lastShown = now; redrawWhenFree(); }
   else updateSync();
   endedJustNow = S.loaded && !newId && !!oldId ? true : newId ? false : endedJustNow;
-  if (S.loaded && newId !== oldId && !tourRunning()) {
+  // Boot screens follow the live campaign, not the referee picking one.
+  if (S.loaded && newId !== oldId && !tourRunning() && !want) {
     if (newId) bootScreen(liveScreen());
     else bootScreen(endScreen(was));
   }
@@ -159,7 +207,7 @@ function liveScreen() {
   const n = S.files.length;
   return {
     lines: [].concat(
-      [{ k: S.isHost ? 'opening the player view' : 'connecting to the referee', ok: 'OK' },
+      [{ k: S.isHost ? 'opening the referee view' : 'connecting to the referee', ok: 'OK' },
        { k: 'loading "' + S.session.name + '"', ok: 'OK' }],
       S.session.gameType ? [{ k: 'game: ' + S.session.gameType }] : [],
       [{ k: n + ' page' + (n === 1 ? '' : 's') + (meName() ? ' · you are ' + meName() : '') }]),
@@ -176,6 +224,14 @@ function endScreen(was) {
 
 function render() {
   $('adminLink').hidden = !S.isHost;
+  $('adminLink').href = dashboardUrl(S.session && S.session.id);
+  // On the host this is the referee view, in the referee's colour.
+  const where = $('where');
+  where.classList.toggle('referee', S.isHost);
+  where.classList.toggle('players', !S.isHost);
+  where.querySelector('use').setAttribute('href', '/_mg/icons.svg#' + (S.isHost ? 'referee' : 'players'));
+  where.querySelector('.wl').textContent = S.isHost ? 'referee view' : 'player view';
+  $('info').classList.toggle('host', S.isHost);
   drawFilterBtn();
   drawPagesBtn();
   drawViewAs();
@@ -185,14 +241,18 @@ function render() {
   const has = !!S.session && S.files.length > 0;
   $('stage').hidden = !has;
   $('empty').hidden = has;
-  $('sessionBtn').innerHTML = S.session ? campaignTitle(S.session.name, S.session.gameType) : '<span class="label mg-muted">nothing live</span>';
+  $('sessionBtn').innerHTML = S.session ? campaignTitle(S.session.name, S.session.gameType) : '<span class="label mg-muted">' + (S.isHost ? 'pick a campaign' : 'nothing live') + '</span>';
+  $('sessionBtn').title = S.isHost ? 'Pick a campaign to show, live or not' : 'Details (i)';
+  if (S.isHost) $('sessionBtn').setAttribute('aria-haspopup', 'menu');
   fitHead();
   document.title = S.session ? S.session.name + ' · MotherGoose' : 'MotherGoose';
 
   if (!S.session) {
     $('emptyEyebrow').textContent = 'waiting';
     $('emptyTitle').textContent = endedJustNow ? 'Session ended.' : 'Nothing is live yet.';
-    $('emptyText').textContent = endedJustNow
+    $('emptyText').textContent = S.isHost
+      ? 'Pick a campaign at the top to read and use its pages here, live or not. Players see a campaign once you go live in the referee\'s dashboard.'
+      : endedJustNow
       ? 'Your entries are saved. This page wakes up by itself when the referee starts the next session.'
       : 'Keep this page open. It will update by itself when the referee starts the session.';
   } else if (!S.files.length) {
@@ -239,7 +299,7 @@ function render() {
     // "The Map" and "The Letter" don't both read "The".
     const short = title.replace(/^(the|a|an)\s+/i, '');
     b.innerHTML = (i < 9 ? '<span class="n" aria-hidden="true">' + (i + 1) + '</span>' : '') +
-      (f.kind !== 'html' ? ic('kind-' + f.kind) : '') +
+      (f.kind !== 'html' ? ic(f.combined ? 'combined' : 'kind-' + f.kind) : '') +
       (f.perPlayer ? ic('player', 'per') : '') +
       (S.isHost && isHidden(f) ? ic('hidden', 'vis') : S.isHost && isOnly(f) ? ic('only', 'vis') : '') +
       '<span class="t">' + esc(title) + '</span><span class="ts" aria-hidden="true">' + esc(short) + '</span>' +
@@ -249,7 +309,7 @@ function render() {
     tabs.appendChild(b);
   });
 
-  if (!has) { S.active = null; S.shown = null; updateSync(); return; }
+  if (!has) { S.active = null; S.shown = null; drawPoint(null); setUrl(); updateSync(); return; }
   let want = S.active;
   if (!want || !S.files.some((f) => fileKey(f) === want)) {
     const fromHash = decodeURIComponent(location.hash.slice(1));
@@ -280,10 +340,13 @@ function drawPagesBtn() {
   b.innerHTML = withIcon('pages', 'pages') + '<span class="count">' + S.files.length + '</span>';
 }
 
-const viewAsLabel = () => !previewing() ? 'referee view' : S.viewAs ? 'as ' + playerName(S.players, S.viewAs) : 'as a player with no name';
+const viewAsLabel = () => !previewing() ? 'view as' : S.viewAs ? 'as ' + playerName(S.players, S.viewAs) : 'as a player with no name';
 function drawViewAs() {
   const b = $('viewAsBtn');
   b.hidden = !S.isHost || !S.session;
+  // Like point here: only while players can see the campaign (load() ends a preview when it isn't live).
+  b.disabled = !S.live;
+  b.title = S.live ? 'See this view as a player\'s device would' : 'View as works while this campaign is live: players can\'t see it now';
   b.innerHTML = withIcon('view', viewAsLabel());
   b.classList.toggle('on', previewing());
   const strip = $('previewStrip');
@@ -312,7 +375,8 @@ function show(key, focusTab) {
   const f = S.files.find((x) => fileKey(x) === key);
   if (!f) return;
   S.active = key;
-  try { history.replaceState(null, '', '#' + encodeURIComponent(key)); } catch (e) {}
+  setUrl();
+  drawPoint(f);
   const who = copyFor(f);
   renderPick(f, who);
   const fk = who === null ? null : frameKey(f, who);
@@ -324,7 +388,7 @@ function show(key, focusTab) {
   }
   if (fk && !S.frames.has(fk)) {
     const fr = document.createElement('iframe');
-    fr.src = viewUrl(S.session.id, f, !isPage(f) ? f.modified : '', who, S.isHost && !previewing());
+    fr.src = frameUrl(f, who, !isPage(f) ? f.modified : '');
     fr.title = titleOf(f) + (who ? ': ' + playerName(S.players, who) : f.perPlayer ? ': starting copy' : '');
     if (!isPage(f)) fr.className = 'viewer';
     fr.setAttribute('allow', 'fullscreen');
@@ -363,6 +427,34 @@ function show(key, focusTab) {
   updateSync();
 }
 
+
+// Point here (host): asks every player who can see the open page to look at
+// it now. Only while its campaign is live, and not while it's hidden.
+function drawPoint(f) {
+  const b = $('pointBtn');
+  b.hidden = !S.isHost || previewing() || !f || f.scope !== 'shared';
+  if (b.hidden) return;
+  b.disabled = !S.live || isHidden(f);
+  b.innerHTML = withIcon('point', 'point here');
+  b.title = !S.live ? 'Point here works while this campaign is live' : isHidden(f) ? 'Hidden from players: reveal it in the referee\'s dashboard first'
+    : 'Point here: ask every player who can see this page to look at it now';
+}
+$('pointBtn').addEventListener('click', attempt(async () => {
+  const f = activeFile();
+  if (!f || !S.session) return;
+  const r = await api('POST', '/api/admin/sessions/' + enc(S.session.id) + '/files/' + f.scope + '/' + enc(f.name) + '/show');
+  const n = r && r.devices || 0;
+  toast(n ? 'Pointed ' + n + ' device' + (n === 1 ? '' : 's') + ' to ' + titleOf(f) : 'No player\'s device that can see ' + titleOf(f) + ' is connected', !n);
+}));
+
+// The referee view's campaign picker: any campaign, live or not.
+async function campaignMenu() {
+  const list = await api('GET', '/api/admin/sessions');
+  popMenu($('sessionBtn'), list.map((c) => ({
+    label: c.name + (c.active ? ' (live)' : ''), icon: S.session && c.id === S.session.id ? 'check' : c.active ? 'live' : 'sessions',
+    run: () => { want = c.id; S.active = null; setUrl(); load(); }
+  })).concat(list.length ? ['-'] : [], [{ label: 'details', icon: 'info', run: detailsOverlay }]), { label: 'Campaign' });
+}
 
 function step(delta) {
   const list = visibleFiles();
@@ -427,13 +519,17 @@ function markTabs() {
 }
 function drawSync(st) {
   const ok = st === 'live' || st === 'static';
+  // Green LIVE on the host only when players can see the campaign shown.
+  const lit = ok && (!S.isHost || S.live);
   const btn = $('syncBtn');
-  btn.classList.toggle('is-live', ok);
-  btn.classList.toggle('mg-state', !ok);
+  btn.classList.toggle('is-live', lit);
+  btn.classList.toggle('mg-state', !lit);
+  btn.classList.toggle('notlive', ok && !lit);
   btn.classList.toggle('err', st === 'down' || st === 'closed');
   btn.classList.toggle('warn', st === 'connecting' || st === 'offline');
-  $('syncLabel').textContent = ok && S.isHost ? 'LIVE' : STATUS_TEXT[st] || st;
-  btn.title = (STATUS_HINT[st] || st) + ' (i for details)';
+  if (ok && !lit) $('syncLabel').innerHTML = 'not live<span class="hide-sm">: players can\'t see this</span>';
+  else $('syncLabel').textContent = ok && S.isHost ? 'LIVE' : STATUS_TEXT[st] || st;
+  btn.title = (ok && S.isHost && !S.live ? 'Connected. Not live: players can\'t see this campaign' : STATUS_HINT[st] || st) + ' (i for details)';
   const fs = $('fullStatus');
   fs.className = 'full-status ' + (ok ? 'ok' : st === 'down' || st === 'closed' ? 'err' : 'warn');
   fs.textContent = ok ? '● connected' : '● ' + (STATUS_TEXT[st] || st);
@@ -466,7 +562,7 @@ function detailsOverlay() {
   const f = activeFile();
   const st = syncState();
   const rows = [
-    ['campaign', S.session ? campaignTitle(S.session.name, S.session.gameType) + ' <span class="mg-muted">live now</span>' : '<span class="mg-muted">none live</span>'],
+    ['campaign', S.session ? campaignTitle(S.session.name, S.session.gameType) + ' <span class="mg-muted">' + (S.live ? 'live now' : 'not live: players can\'t see this') + '</span>' : '<span class="mg-muted">none live</span>'],
     ['you are', S.isHost ? 'the referee (this is the host computer)'
       : S.me ? '<b>' + esc(meName()) + '</b> <span class="mg-muted">a player, on this device</span>'
       : 'a player' + (S.players.length ? ' <span class="mg-muted">no name picked yet: use "who are you?" at the top</span>' : '')],
@@ -486,7 +582,7 @@ function detailsOverlay() {
         : S.isHost ? (who ? '<b>' + esc(playerName(S.players, who)) + '</b>\'s copy' : 'the starting copy <span class="mg-muted">each player\'s copy starts from it</span>')
         : 'yours, as <b>' + esc(meName()) + '</b> <span class="mg-muted">only you and the referee see it</span>']);
     }
-    rows.push(
+    if (!f.combined) rows.push(
       ['file', esc(f.name)],
       ['type', f.kind === 'html' ? 'HTML page: entries are saved and synced' : f.kind === 'md' ? 'Markdown page: ticked boxes are saved and synced'
         : f.kind === 'pdf' ? 'PDF: form fields are saved and synced' : f.kind === 'book' ? 'Book: notes and favourites are saved and synced' : KIND_NAME[f.kind]],
@@ -522,16 +618,16 @@ async function helpOverlay() {
   const v = await overlay({
     title: 'Help',
     icon: 'help',
-    body: '<p><b>New here?</b> The <b>player tutorial</b> walks you through every part of this screen, one step at a time.</p>' +
+    body: '<p><b>New here?</b> The <b>' + tourName() + '</b> walks you through every part of this screen, one step at a time.</p>' +
       (touch ? '<hr class="mg-rule"><div class="mg-section-label">Touch</div>' + kv(gestures) + keysPart
         : keysPart + '<hr class="mg-rule"><div class="mg-section-label">Tabs</div>' + kv(mouse)),
-    actions: [{ label: 'player tutorial', value: 'tour', kind: 'primary', icon: 'tutorial' }]
+    actions: [{ label: tourName(), value: 'tour', kind: 'primary', icon: 'tutorial' }]
   });
   if (v === 'tour') tutorial();
 }
 
 
-$('sessionBtn').addEventListener('click', detailsOverlay);
+$('sessionBtn').addEventListener('click', attempt(() => S.isHost ? campaignMenu() : detailsOverlay()));
 $('syncBtn').addEventListener('click', detailsOverlay);
 $('helpBtn').addEventListener('click', helpOverlay);
 $('aboutBtn').addEventListener('click', () => aboutOverlay());
@@ -589,7 +685,7 @@ function jump() {
   quickJump({
     title: 'Jump to a page', placeholder: 'page or #tag',
     items: S.files.map((f) => ({
-      title: titleOf(f), sub: SCOPE[f.scope].label + (f.perPlayer ? ' · per player' : ''), icon: 'kind-' + f.kind, cls: SCOPE[f.scope].cls,
+      title: titleOf(f), sub: SCOPE[f.scope].label + (f.perPlayer ? ' · per player' : ''), icon: f.combined ? 'combined' : 'kind-' + f.kind, cls: SCOPE[f.scope].cls,
       tags: f.tags, text: f.name + ' ' + (f.description || ''), run: () => show(fileKey(f), true)
     }))
   });
@@ -615,10 +711,10 @@ document.addEventListener('keydown', (e) => {
 
 // ---- live updates ---------------------------------------------------------------------
 
-// Opened by "player tutorial" on the referee's start page: start the tour
+// Opened by the tutorial button on the referee's start page: start the tour
 // once the page is in and has switched on.
-const wantTour = new URLSearchParams(location.search).has('tour');
-if (wantTour) history.replaceState(null, '', location.pathname + location.hash);
+const wantTour = params.has('tour');
+if (wantTour) setUrl();
 
 app.render = render;
 app.show = show;

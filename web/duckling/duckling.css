@@ -44,6 +44,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 /* Styles and contents: panels side by side, each scrolling on its own. */
 .dk-review { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.3fr); gap: 12px; height: 100%; min-height: 0; }
 .dk-review.contents { grid-template-columns: minmax(240px, .8fr) minmax(0, 1fr) minmax(0, 1fr); }
+.dk-review.contents.no-orig { grid-template-columns: minmax(240px, .8fr) minmax(0, 2fr); }
 #view[data-step="styles"], #view[data-step="contents"] { align-content: stretch; }
 .dk-review > .mg-panel { display: flex; flex-direction: column; gap: 8px; min-height: 0; margin-top: 8px; }
 .dk-scroll { flex: 1; min-height: 0; overflow: auto; }
@@ -67,7 +68,9 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .dk-styles .smp .mg-small { display: block; overflow-wrap: anywhere; }
 
 /* Contents: the tree of sections. */
-.dk-tools { display: flex; flex-wrap: wrap; gap: 2px; }
+.dk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.dk-layout { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.dk-layout select { height: var(--btn-h-small); padding: 0 4px; }
 .dk-tree, .dk-tree ul { list-style: none; margin: 0; padding: 0; }
 .dk-tree ul { margin-left: 10px; padding-left: 8px; border-left: 1px dashed var(--line); }
 .dk-sec {
@@ -99,7 +102,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
   .dk-review, .dk-review.contents { grid-template-columns: repeat(2, minmax(0, 1fr)); height: auto; }
   .dk-review > .mg-panel { height: 80vh; }
   .dk-review > .dk-side { grid-column: 1 / -1; height: 45vh; }
-  .dk-review:not(.contents) > .dk-prev { grid-column: 1 / -1; }
+  .dk-review:not(.contents) > .dk-prev, .dk-review.no-orig > .dk-prev { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
   #view { padding: 8px; }

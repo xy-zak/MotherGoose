@@ -59,7 +59,7 @@ There are three kinds of client. They all load their code from the server and ke
 | Client | Loaded from | Sockets | What it does |
 |---|---|---|---|
 | **Referee dashboard** | `/admin` (`web/admin/`) | `/ws/events` | Manages campaigns, pages and the roster over the HTTP API. Refetches everything it shows when told something changed. |
-| **Player view** (the "shell") | `/` (`web/shell/`) | `/ws/events` | Shows the live campaign's pages as tabs, each in an `<iframe>`. Refetches `/api/active` when told something changed. |
+| **Player view** (the "shell") | `/` (`web/shell/`) | `/ws/events` | Shows the live campaign's pages as tabs, each in an `<iframe>`. Refetches `/api/active` when told something changed. On the host it is the **referee view**: `/?campaign=<id>&page=<scope>/<file>&who=<player>` opens any campaign, live or not, on that tab and that player's copy (all optional), and a **combined** tab loads `/_mg/viewer/book.html?src=…&src=…` with every book of the campaign. |
 | **Page frames** | `/s/<session>/<scope>/<file>` (HTML), `/_mg/viewer/pdf.html?src=…` (PDF) or `/_mg/viewer/book.html?src=…` (book) | `/ws/file` | One per open HTML page, PDF or book. Syncs field values (a book's notes and favourites) live. Images have no entries and no socket. |
 
 On every connection the server decides three things:
@@ -84,7 +84,7 @@ Everything returns JSON except the pages themselves. Routes marked *host* answer
 
 | Method and path | Who | Purpose |
 |---|---|---|
-| `GET /api/active[?as=<player>]` | anyone | The live campaign, its files (shared files this device may see, unless you are the host), roster and `me` (this device's player). For players, `hidden`, `audience` and `allowed` are blanked, and `modified` is when the file itself changed (not anyone's entries). The host can add `?as=` (a player id, or empty for "no name picked") to get the list a player's device would get, with `viewAs` set; players' `?as=` is ignored. |
+| `GET /api/active[?campaign=<id>][&as=<player>]` | anyone | The live campaign, its files (shared files this device may see, unless you are the host), roster, `me` (this device's player) and `live` (whether the campaign answered for is the live one). For players, `hidden`, `audience` and `allowed` are blanked, and `modified` is when the file itself changed (not anyone's entries). The host can add `?campaign=` to get any campaign, live or not (the referee view; `session` is null for one that doesn't exist), and `?as=` (a player id, or empty for "no name picked") to get the list a player's device would get, with `viewAs` set. Players' `campaign` and `as` are ignored: they always get the live campaign. |
 | `POST /api/me` | anyone | `{"player": "<id>" \| null}`: pick or forget this device's player in the live session. Sets `mg_who`. |
 | `GET /api/info` | host | Port, LAN URLs, `localUrl` (`http://<name>.local:<port>/`, or empty) and data folder. |
 | `GET /api/qr.png[?u=]` | host | QR code of the players' address, or of `u` if it is one of the LAN URLs or the `.local` one. |
@@ -202,7 +202,7 @@ This socket is opened by the referee dashboard and by every player view. It carr
 On every (re)connect, and on every `changed`, the client refetches:
 
 - **The referee dashboard** fetches `GET /api/admin/sessions` and the selected session, then redraws. It waits while the referee is typing in a text field, while a page is being dragged, or while the tutorial runs, and catches up afterwards.
-- **The player view** fetches `GET /api/active`, then adds or drops tabs, and reloads a PDF or image frame whose file changed. A page that appeared or was replaced since its last fetch (while connected) gets a notice with "open", and tabs it hasn't opened on this device are marked (kept in `localStorage`, `mg-seen:<campaign>`).
+- **The player view** fetches `GET /api/active` (on the host, with `?campaign=` for the campaign shown: `changed` goes to every listener, so a referee view of a campaign that isn't live updates too), then adds or drops tabs, and reloads a PDF or image frame whose file changed. A page that appeared or was replaced since its last fetch (while connected) gets a notice with "open", and tabs it hasn't opened on this device are marked (kept in `localStorage`, `mg-seen:<campaign>`).
 
 Anything the client sends on this socket is read and ignored.
 

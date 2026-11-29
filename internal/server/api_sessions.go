@@ -11,17 +11,24 @@ import (
 )
 
 // apiActive is the live campaign as this device may see it. On the host,
-// ?as=<player> (or ?as= for a player with no name picked) previews it as
-// that player's device would get it: the referee checking what is shown.
+// ?campaign=<id> answers for that campaign instead, live or not (the referee
+// view), and ?as=<player> (or ?as= for a player with no name picked)
+// previews it as that player's device would get it: the referee checking
+// what is shown. Players' devices always get the live campaign.
 func (s *Server) apiActive(w http.ResponseWriter, r *http.Request) {
 	host := s.isHost(r)
 	full := host // sees everything, with who-sees-what
 	_, preview := r.URL.Query()["as"]
 	preview = preview && host
-	resp := map[string]any{"isHost": host, "session": nil, "files": []store.FileInfo{}, "players": []store.Player{}, "me": nil}
-	if id := s.store.Active(); id != "" {
+	id := s.store.Active()
+	if c := r.URL.Query().Get("campaign"); c != "" && host {
+		id = c
+	}
+	resp := map[string]any{"isHost": host, "session": nil, "live": false, "files": []store.FileInfo{}, "players": []store.Player{}, "me": nil}
+	if id != "" {
 		if sum, err := s.store.GetSession(id); err == nil {
 			resp["session"] = map[string]string{"id": sum.ID, "name": sum.Name, "gameType": sum.GameType}
+			resp["live"] = sum.Active
 			me := s.me(r, id, sum.Players)
 			if preview {
 				full, me = false, ""

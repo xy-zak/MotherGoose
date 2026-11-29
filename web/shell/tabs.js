@@ -30,11 +30,11 @@ function saveTabPrefs(p) {
 }
 
 // The pages in tab order: players' pages, then the referee's, each group in
-// this device's order.
+// this device's order, then the combined tab (host only).
 export function arrange(files) {
   const order = tabPrefs().order;
   const pos = new Map(order.map((k, i) => [k, i]));
-  const rank = (f, i) => [f.scope === 'gm' ? 1 : 0, pos.has(fileKey(f)) ? pos.get(fileKey(f)) : order.length + i];
+  const rank = (f, i) => [f.combined ? 2 : f.scope === 'gm' ? 1 : 0, pos.has(fileKey(f)) ? pos.get(fileKey(f)) : order.length + i];
   return files.map((f, i) => ({ f, r: rank(f, i) }))
     .sort((a, b) => a.r[0] - b.r[0] || a.r[1] - b.r[1]).map((x) => x.f);
 }

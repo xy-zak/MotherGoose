@@ -37,6 +37,8 @@ function startBody() {
       feat('switch', 'Order', 'Drag a page up or down to reorder it: players\' tabs follow the same order. Drag it onto the other column to change who it\'s for.') +
       feat('tag', 'Details', 'Give each page a ' + term('description') + ' and ' + term('tags') + ' with ' + uiBtn('info', 'info') + ', so players know what they\'re looking at.') +
       feat('player', 'Party', 'Add your players to the campaign\'s ' + term('party', 'players') + '. Mark character sheets ' + term('per player', 'players') + ': each player fills in their own copy.') +
+      feat('view', 'Referee view', uiBtn('view', 'referee view', 'players') + ' shows every page of a campaign as tabs, live or not: read, type and take notes there. Clicking a page here opens it there, in the same tab.') +
+      feat('duckling', 'Books', uiBtn('duckling', 'duckling') + ' turns a ' + ftype('.pdf') + ' rulebook into a ' + term('book') + ' (a ' + ftype('.duck') + ' file): pages to read, search and take notes in, on this computer, without the internet.') +
       feat('live', 'Go live', uiBtn('live', 'go live', 'go-live') + ' starts a session: the campaign goes on the players\' screens. ' + uiBtn('end', 'end session', 'end-session') + ' takes it off again.') +
       feat('join', 'Joining', uiBtn('join', 'join info') + ' shows the address and QR code players open to join.') +
       feat('export', 'Export', uiBtn('export', 'export filled') + ' downloads a page with every entry baked in, which works offline.') +
@@ -54,7 +56,7 @@ function startBody() {
     '<div class="mg-section-label">Learn more</div>' +
     '<div class="gs-learn">' +
       '<button type="button" class="mg-btn primary" data-start="tutorial" title="A guided tour of this page, using an example campaign">' + withIcon('tutorial', 'referee tutorial') + '</button>' +
-      '<a class="mg-btn players" href="/?tour=1" target="_blank" rel="noopener" data-switch="players" title="Opens the player view in a new tab and starts its tour">' + withIcon('tutorial', 'player tutorial') + '</a>' +
+      '<a class="mg-btn players" href="/?tour=1" data-switch="players" title="Opens the referee view and starts its tour">' + withIcon('tutorial', 'referee view tutorial') + '</a>' +
       '<button type="button" class="mg-btn" data-start="guide" title="How to write pages for MotherGoose, also as an AI skill">' + withIcon('guide', 'making HTML pages') + '</button>' +
       '<button type="button" class="mg-btn" data-start="help" title="Keyboard shortcuts (?)">' + withIcon('help', 'keyboard shortcuts') + '</button>' +
       '<button type="button" class="mg-btn" data-prefs title="Theme, font, icons and animations">' + withIcon('settings', 'display settings') + '</button>' +
