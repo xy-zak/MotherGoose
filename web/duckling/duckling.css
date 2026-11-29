@@ -81,7 +81,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .dk-sec .tt { overflow-wrap: anywhere; }
 .dk-sec[data-level="1"] .tt { font-weight: 700; }
 .dk-sec .lv { font-size: var(--fs-small); color: var(--muted); }
-.dk-sec[aria-current="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); box-shadow: inset 0 0 0 2px var(--accent); }
+.dk-sec[aria-current="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); box-shadow: inset 0 0 0 1px var(--accent); }
 
 .dk-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .dk-pageno { white-space: nowrap; font-size: var(--fs-small); }

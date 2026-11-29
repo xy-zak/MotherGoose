@@ -1,5 +1,5 @@
 // The review: Styles (a role for each text style found) and Contents (the
-// tree of sections, each page's layout, text, picture or ignore for each PDF page,
+// tree of sections, each page's layout, text, link or ignore for each PDF page,
 // the original page beside its preview). The book is rebuilt from the
 // analysis whenever a role or a page's mode changes. Contents edits are small
 // DOM changes kept as a list and replayed after every rebuild, so they
@@ -13,25 +13,23 @@ import { enc, esc, formOverlay, ic, withIcon } from '/_mg/ui.js';
 import * as bv from '/_mg/bookview.js';
 import { ROLES } from './styles.js';
 import { buildBook } from './build.js';
-import * as images from './images.js';
 import { D } from './state.js';
 
 const ROLE_NAME = { chapter: 'chapter', section: 'section', subsection: 'subsection', entry: 'entry title', body: 'body', box: 'box', caption: 'caption', ignore: 'ignore' };
 const LEVEL_NAME = ['', 'chapter', 'section', 'subsection', 'entry title'];
 const LAYOUTS = [['one', 'one column'], ['two', 'two columns'], ['cards', 'cards']];
-const MODES = [['text', 'text', 'Transcribe this page as text'], ['picture', 'kind-image', 'Keep this page as one picture, exactly as printed'],
-  ['ignore', 'hidden', 'Leave this page out of the book: contents, index, ads, licence pages']];
+// [mode, label, icon, title]: a 'picture' page is not transcribed, only linked to.
+const MODES = [['text', 'text', 'text', 'Transcribe this page as text'],
+  ['picture', 'link', 'kind-pdf', 'Put a link to this page of the original PDF in the book instead: maps, character sheets, full-page art'],
+  ['ignore', 'ignore', 'hidden', 'Leave this page out of the book: contents, index, ads, licence pages']];
 const $ = (id) => document.getElementById(id);
 
 // ---- the book ------------------------------------------------------------------
 
-let built = null;   // the last buildBook result for the PDF being made: its cut-out images
-
 /** bookHtml is the book before the contents edits: built from the analysis, or the saved book. */
 function bookHtml() {
   if (D.book) return D.book.html;
-  built = buildBook(D.analysis, { roles: D.roles, pageModes: D.pageModes, title: D.title, lang: D.lang, pictureExt: images.pictureExt });
-  return built.html;
+  return buildBook(D.analysis, { roles: D.roles, pageModes: D.pageModes, title: D.title, lang: D.lang }).html;
 }
 
 /** rebuild makes D.doc again, with the contents edits applied. */
@@ -165,10 +163,8 @@ const EDITS = {
     const at = doc.getElementById(e.id), ins = D.inserts[e.n];
     if (!isSec(at) || !ins) return false;
     const { next, taken } = freeIds(doc);
-    ins.built = buildBook(ins.analysis, { roles: ins.roles, pageModes: ins.pageModes, title: ins.title,
-      nextId: next, taken, source: ins.name, pictureExt: images.pictureExt });
-    // Its pictures get names of their own: its page 1 isn't the book's page 1.
-    const add = new DOMParser().parseFromString(ins.built.html.replaceAll('src="images/', 'src="images/' + ins.prefix), 'text/html');
+    const add = new DOMParser().parseFromString(buildBook(ins.analysis, { roles: ins.roles, pageModes: ins.pageModes, title: ins.title,
+      nextId: next, taken, source: ins.name }).html, 'text/html');
     const lang = add.documentElement.lang;
     for (const s of [...add.body.children].filter(isSec)) {
       const n = doc.importNode(s, true);
@@ -180,71 +176,36 @@ const EDITS = {
   }
 };
 
-// ---- pictures ------------------------------------------------------------------
+// ---- pictures and links -----------------------------------------------------------
 
-/**
- * imageSource says where a picture of the book comes from: { pdf, page } a
- * picture page, { pdf, image } an image cut out of a page (one of buildBook's
- * images), or null: a part of the saved book already.
- */
-export function imageSource(path) {
-  const ins = D.inserts.find((i) => path.startsWith('images/' + i.prefix));
-  if (ins) return sourceIn(ins.pdf, ins.built, 'images/' + path.slice(7 + ins.prefix.length));
-  return D.book ? null : sourceIn(D.pdf, built, path);
-}
-function sourceIn(pdf, b, path) {
-  const m = /^images\/page-(\d+)\./.exec(path);
-  if (m) return { pdf, page: +m[1] };
-  const image = b && (b.images || []).find((i) => i.path === path);
-  return image ? { pdf, image } : null;
-}
-
-/** imageBlob draws a picture from its PDF, as a Blob (null when it can't be drawn here). */
-export function imageBlob(src, maxWidth) {
-  if (src.page) return images.renderPage(src.pdf, src.page, { maxWidth });
-  return images.cutImage(src.pdf, src.image, { maxWidth });
-}
-
+// Only a book saved before picture links has pictures (images/ in it); new ones never do.
 const partUrl = (path) => '/s/' + enc(D.book.session) + '/' + enc(D.book.scope) + '/' + enc(D.book.name) + '/' + path.split('/').map(enc).join('/');
 
-// Pictures drawn from a PDF for the preview (save draws them again, full
-// size): what they are drawn from -> Promise of an object URL.
-const pictures = new Map();
-/** reset forgets the PDFs open and what was drawn from them. */
+/** reset forgets the PDFs open. */
 export function reset() {
   new Set([D.pdf, ...D.inserts.map((i) => i.pdf)]).forEach((p) => p && p.destroy());
-  pictures.forEach((p) => p.then((u) => u && URL.revokeObjectURL(u), () => {}));
-  pictures.clear();
   drawn = '';
 }
-// The pictures on a page: path -> URL.
-// shortcut: all of them are drawn before it shows; draw them as they scroll into view if long picture pages feel slow.
-async function picturesOf(unit) {
-  const urls = new Map();
-  for (const img of unit.querySelectorAll('img[src]')) {
-    const p = img.getAttribute('src');
-    if (urls.has(p) || pageSecOf(img) !== unit) continue;
-    const src = imageSource(p);
-    if (!src) { urls.set(p, D.book ? partUrl(p) : ''); continue; }
-    const key = p + (src.image ? '@' + src.image.page + ':' + src.image.box.join(',') : '');   // a rebuild can number cut-outs anew
-    if (!pictures.has(key)) pictures.set(key, imageBlob(src, 1000).then((b) => (b ? URL.createObjectURL(b) : '')));
-    urls.set(p, await pictures.get(key).catch(() => ''));
-  }
-  return urls;
+
+/** showPdfPage follows a picture link (#pdf=n) in the preview, without leaving Duckling. */
+export function showPdfPage(n) {
+  // A saved book's links are to its own source.pdf: opened like the reader does.
+  if (D.book) { if (D.book.source) window.open('/_mg/viewer/pdf.html?src=' + enc(partUrl('source.pdf')) + '#page=' + n, '_blank', 'noopener'); return; }
+  if (!D.analysis || n < 1 || n > D.analysis.numPages || D.step !== 'contents') return;
+  D.page = n;
+  drawPage();
 }
 
 // ---- the preview ------------------------------------------------------------------
 
 let drawn = '';    // the page the preview shows
-let drawSeq = 0;
 /**
  * drawPreview shows el's page as the reader draws it, and scrolls to el (a
- * section or a picture page). With no el, it redraws the same page where it was.
+ * section or a block in one). With no el, it redraws the same page where it was.
  */
-async function drawPreview(el) {
+function drawPreview(el) {
   const box = $('previewBox'), into = $('preview');   // box scrolls; into holds the page
   if (!box) return;
-  const seq = ++drawSeq;
   const unit = pageSecOf(el || D.doc.getElementById(drawn)) || D.doc.querySelector('body > section');
   const sel = $('chapter');
   sel.innerHTML = bv.pages(D.doc).map((s) =>
@@ -255,11 +216,8 @@ async function drawPreview(el) {
     return;
   }
   sel.value = unit.id;
-  const urls = await picturesOf(unit);
-  if (seq !== drawSeq || !box.isConnected) return;   // a newer draw has started
   const top = box.scrollTop, same = drawn === unit.id;
-  const resolveImg = (p) => urls.get(p) || '';
-  bv.renderPage(into, D.doc, unit.id, { resolveImg, layout: layoutOf(unit) });
+  bv.renderPage(into, D.doc, unit.id, { resolveImg: (p) => (D.book ? partUrl(p) : ''), layout: layoutOf(unit) });
   drawn = unit.id;
   const t = el && el !== unit && el.id && box.querySelector('[data-id="' + CSS.escape(el.id) + '"]');   // bookview turns ids into data-id
   box.scrollTop = t ? box.scrollTop + t.getBoundingClientRect().top - box.getBoundingClientRect().top - 8 : (!el && same ? top : 0);
@@ -270,11 +228,11 @@ const previewPanel = () =>
     '<span class="side"><select class="mg-input dk-chapter" id="chapter" data-act="chapter" aria-label="Page shown" title="The page shown"></select></span></div>' +
   '<div class="dk-scroll" id="previewBox" tabindex="0" aria-label="Preview: as players will see it"><div class="book" id="preview"></div></div></section>';
 
-// While editing, the original page and text or picture are about the PDF inserted last.
+// While editing, the original page and text, link or ignore are about the PDF inserted last.
 const inserted = () => D.book && D.inserts[D.inserts.length - 1];
 const fromPdf = (el) => { const ins = inserted(), a = el.closest('section.added'); return !D.book || !!(ins && a && a.getAttribute('data-source') === ins.name); };
 
-// The element for page n: the last section or picture page starting on or before it.
+// The element for page n: the last section starting on or before it.
 function atPage(n) {
   let found = null;
   for (const el of D.doc.querySelectorAll('[data-page]')) if (+el.dataset.page <= n && fromPdf(el)) found = el;
@@ -369,12 +327,12 @@ function drawPage() {
   const n = D.page, p = D.analysis.pages[n - 1] || {};
   const mode = D.pageModes[n] || p.mode;
   $('pageNo').textContent = 'page ' + n + ' of ' + D.analysis.numPages;
-  $('pageMode').innerHTML = MODES.map(([m, icon, title]) =>
+  $('pageMode').innerHTML = MODES.map(([m, label, icon, title]) =>
     '<button type="button" class="mg-btn small" data-act="mode" data-mode="' + m + '" aria-pressed="' + (m === mode) + '" title="' + title + '">' +
-      withIcon(m === mode ? 'check' : icon, m) + '</button>').join('');
-  const note = $('pageNote');
-  note.textContent = !p.chars && mode === 'text' ? 'No text found on this page: it may be a scan. Keep it as a picture.'
-    : p.suggested && p.suggested !== mode ? 'Duckling suggested ' + p.suggested + ' for this page.' : '';
+      withIcon(m === mode ? 'check' : icon, label) + '</button>').join('');
+  const note = $('pageNote'), said = MODES.find((x) => x[0] === p.suggested);
+  note.textContent = !p.chars && mode === 'text' ? 'No text found on this page: it may be a scan. Make it a link to the original.'
+    : said && p.suggested !== mode ? 'Duckling suggested ' + said[1] + ' for this page.' : '';
   note.hidden = !note.textContent;
   drawOriginal(n);
 }
@@ -395,7 +353,7 @@ async function drawOriginal(n) {
   try { await task.promise; } catch (e) { /* cancelled: a newer page is being drawn */ }
 }
 
-/** select picks a section (or the section holding a picture page) and shows its page. */
+/** select picks a section (or the section holding el) and shows its page. */
 function select(el, page) {
   if (!el) return;
   const sec = isSec(el) ? el : el.closest('section');

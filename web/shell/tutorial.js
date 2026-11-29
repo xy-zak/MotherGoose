@@ -69,7 +69,7 @@ function tourSteps() {
       'its type and size, when it last changed, and whether it is saving and syncing.</p>' : ''),
     (d) => d && d.querySelector('.mg-kv'), { scene: 'details' });
   add('Pages', 'Tabs', has
-    ? '<p>Each page of the campaign has a tab. ' + click + ' one to open it: every tab keeps its place when you switch.</p>' +
+    ? '<p>Each page of the campaign has a tab' + (S.files.some((x) => x.kind === 'book') ? '; the books share one, <b>All Books</b>' : '') + '. ' + click + ' one to open it: every tab keeps its place when you switch.</p>' +
       '<ul>' + key('<li>the number is its key: <kbd>1</kbd> – <kbd>9</kbd> jump straight to it, <kbd>[</kbd> <kbd>]</kbd> step through</li>') +
       '<li>' + ic('kind-pdf') + ' PDFs and ' + ic('kind-image') + ' images have an icon</li>' +
       '<li>' + ic('player') + ' marks a <b class="players">per-player</b> page: you get your own copy</li>' +
@@ -82,9 +82,11 @@ function tourSteps() {
   if (document.querySelector('.tab-group')) {
     add('Pages', 'Players and referee', '<p>On the host, tabs come in two groups: <b class="players">players</b> pages, which every player has, and <b class="referee">referee</b> pages, which open only on this computer.</p>', '.tab-group');
   }
-  if (document.querySelector('.tab[data-key="gm/combined"]')) {
-    add('Pages', 'Combined', '<p>' + ic('combined') + ' <b>combined</b> puts every book of this campaign in one reader, for cross-referencing: one search across all of them, and notes and favourites that are written into each book, so they show there too.</p>' +
-      '<p>It\'s always the last tab, and only on this computer.</p>', '.tab[data-key="gm/combined"]');
+  if (document.querySelector('.tab[data-key="books"]')) {
+    const all = S.files.some((x) => x.combined);
+    add('Pages', 'All Books', '<p>' + ic('kind-book') + ' Every book of the campaign is under one tab, <b>All Books</b>. Open it, then pick a book from the strip above the page; this device opens the one you had last.</p>' +
+      (all ? '<p>' + ic('combined') + ' <b>all books</b>, first in the strip, puts every book in one reader, for cross-referencing: one search across all of them, and notes and favourites that are written into each book, so they show there too. Only on this computer.</p>' : ''),
+      shown($('books')) ? ['.tab[data-key="books"]', '#books'] : '.tab[data-key="books"]');
   }
   if (shown($('pointBtn'))) {
     add('Pages', 'Point here', '<p>' + ic('point') + ' <b>point here</b> asks every player who can see the open page to look at it now. Their device asks them first; nothing switches by itself.</p>' +

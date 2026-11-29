@@ -41,8 +41,14 @@ Put it in its own folder, for example `Documents/MotherGoose/`, and start it:
 - **Windows:** double-click the `.exe`.
   - If SmartScreen warns you, choose *More info → Run anyway*.
   - When the firewall asks, allow access on **private networks**, otherwise players can't connect.
-- **Mac:** right-click the file and choose **Open**, then **Open** again. This step is only needed the first time, because the app isn't signed.
-  - Alternatively, in Terminal: `xattr -d com.apple.quarantine mothergoose-darwin-arm64 && ./mothergoose-darwin-arm64`
+- **Mac:** the first time, open Terminal in that folder (right-click the folder in Finder → *New Terminal at Folder*) and run:
+  ```sh
+  chmod +x mothergoose-darwin-arm64
+  xattr -d com.apple.quarantine mothergoose-darwin-arm64
+  ./mothergoose-darwin-arm64
+  ```
+  The first line makes the downloaded file runnable; the second tells macOS it's safe, since the app isn't signed. After that, double-click the file in Finder: it opens in a Terminal window. A new version needs these steps once again.
+  - When macOS asks whether to accept incoming network connections, choose **Allow**, otherwise players can't connect.
 - **Linux:** `chmod +x mothergoose-linux-amd64 && ./mothergoose-linux-amd64`
   - If a firewall blocks players, the dashboard says so and offers to let them in (see *Players can't join?* below).
 
@@ -108,7 +114,7 @@ On the host computer, the player view (`/`) is the **referee view**: where the r
 
 - **Any campaign, live or not.** Clicking a page's row (or **open**) in the dashboard opens it here, in the same tab, with its tab selected. Ctrl-click or middle-click opens a new tab instead. The campaign's name at the top picks another campaign.
 - When the campaign shown isn't live, the bar says **not live: players can't see this**, and **point here** and **view as** are off.
-- **combined** (the last tab, when a campaign has two or more books) puts every book in one reader: one search across all of them, and notes and favourites that show in each book too.
+- **All Books** holds the campaign's books, one sub-tab each. Its first sub-tab, **all books** (when a campaign has two or more books), puts every book in one reader: one search across all of them, and notes and favourites that show in each book too.
 - Switching between the dashboard, the referee view and Duckling always stays in the same tab.
 
 ### Templates
@@ -176,10 +182,11 @@ Choosing a name is an honour system, not a login: anyone can pick any name. It k
 
 ### Display settings
 
-The UI is a terminal-style layout in the [Catppuccin](https://catppuccin.com) palette. **display** (the gear icon) in the top bar sets four things, and each device remembers its own choice:
+The UI is a terminal-style layout in the [Catppuccin](https://catppuccin.com) palette. **display** (the gear icon) in the top bar sets five things, and each device remembers its own choice:
 
 - **Colour theme:** **Auto** (Latte when the device is in light mode, Mocha in dark mode), **Latte**, **Frappé**, **Macchiato** or **Mocha**.
 - **Font:** JetBrains Mono (the default), **Atkinson Hyperlegible Mono** or **Atkinson Hyperlegible**, both designed for readers with low vision, **OpenDyslexic** for dyslexic readers, or the device's own font.
+- **Text size:** headings, subheadings, body text and small text, each on its own, from 85% to 150%.
 - **Buttons show:** icons and text, icons only (names appear on hover and are read out by screen readers), or text only.
 - **Animations:** retro CRT effects (popups switch on like an old monitor, switching between the player view and the referee's dashboard changes channel, and sessions boot up and shut down), **Reduced** (quick fades) or **Off**. **Auto**, the default, uses Reduced when the device asks for less motion.
 
@@ -191,7 +198,7 @@ These change MotherGoose itself, Markdown pages, the templates, and any page tha
 
 1. **Open** a PDF. Duckling reads it page by page in the browser; nothing is sent anywhere until you save.
 2. **Styles:** every text style found, with the role Duckling guessed (chapter, section, entry title, body, box, ignore…). Changing a role redraws the preview at once.
-3. **Contents:** rename, raise, lower, merge or delete sections, choose each page's **layout** (one column, two columns or cards), and keep each PDF page as **text**, a **picture** or **ignore** it. The original page is beside the preview.
+3. **Contents:** rename, raise, lower, merge or delete sections, choose each page's **layout** (one column, two columns or cards), and keep each PDF page as **text**, a **link** to the original page (for maps and art) or **ignore** it. Pictures aren't copied into the book: each becomes a link to its page of the original PDF. The original page is beside the preview.
 4. **Save** into a campaign (Duckling makes one if there are none), then **open the book** in the referee view.
 
 **⋯ → edit in Duckling** on a book's row opens it again, with **insert a PDF here** to add a smaller PDF under a heading, marked *added*. Notes and favourites stay attached: editing never changes a section's or paragraph's id.
@@ -308,7 +315,7 @@ web/                 embedded UI, no build step:
   page-theme.js        makes such pages follow the reader's theme and font
   md.css               how Markdown pages look
   jump.js              quick jump (Ctrl+K), in both dashboards
-  prefs.js             display settings: theme, font, icons/text
+  prefs.js             display settings: theme, font, text sizes, icons/text
   icons.svg            Iconoir icon sprite (rebuild with scripts/icons.py)
   sync.js              the live-sync connection, shared by HTML pages and the PDF viewer
   inject.js            the save-and-sync script added to HTML pages (served together with sync.js)

@@ -48,11 +48,11 @@ body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; 
 @media (pointer: coarse) { .tab .n { display: none; } }   /* number keys: no use without a keyboard */
 /* New (never opened here), updated since, or pointed at by the referee:
    a word as well as the mark (R6), dropped on shrunk tabs. */
-.tab .seen { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-small); font-weight: 700; color: var(--accent); }
-.tab .seen::before { content: ""; width: 7px; height: 7px; background: var(--accent); }
-.tab .seen.updated::before { background: none; border: 2px solid var(--accent); box-sizing: border-box; width: 8px; height: 8px; }
-.tab .seen.look { color: var(--players-ink); }
-.tab .seen.look::before { background: var(--players); }
+.tab .seen, .books .seen { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-small); font-weight: 700; color: var(--accent); }
+.tab .seen::before, .books .seen::before { content: ""; width: 7px; height: 7px; background: var(--accent); }
+.tab .seen.updated::before, .books .seen.updated::before { background: none; border: 2px solid var(--accent); box-sizing: border-box; width: 8px; height: 8px; }
+.tab .seen.look, .books .seen.look { color: var(--players-ink); }
+.tab .seen.look::before, .books .seen.look::before { background: var(--players); }
 .tab.auto-small .seen { font-size: 0; gap: 0; }
 /* The referee's own view: a page hidden from players (dashed, like the
    dashboard's tag), or shown only to some (named after the title). */
@@ -132,6 +132,18 @@ body.mg-full { --notice-top: calc(var(--tab-h) * .75 + 8px); }
 .pick-btn[aria-selected="true"] { background: color-mix(in srgb, var(--players) 32%, var(--bg)); color: var(--text); font-weight: 700; }
 .pick-btn .mg-i { color: var(--players-ink); }
 .pick-note { color: var(--muted); font-size: var(--fs-small); border-right: 0 !important; }
+/* The books under All Books: the same strip, neutral, each book filled with
+   its audience's colour when open (lines stay 1px). */
+.pick.books { background: var(--bar); border-bottom-color: var(--line); }
+.books .pick-label { color: var(--muted); }
+/* Each book's icon is in its audience's colour, as is the fill when open. */
+.books .pick-btn { --scope: var(--players); --scope-ink: var(--players-ink); }
+.books .pick-btn.referee { --scope: var(--referee); --scope-ink: var(--referee-ink); }
+.books .pick-btn .mg-i { color: var(--scope-ink); }
+.books .pick-btn:hover { background: color-mix(in srgb, var(--scope) 14%, var(--bar)); }
+.books .pick-btn[aria-selected="true"] { background: color-mix(in srgb, var(--scope) 32%, var(--bg)); }
+.books .pick-btn.hid { outline: 1px dashed var(--line-strong); outline-offset: -4px; }
+.books .pick-btn.hid > span:not(.seen) { opacity: .7; }
 /* A player's own copy: says whose it is. */
 .pick.mine .pick-btn { margin-left: auto; border-left: 1px solid var(--line); border-right: 0; }
 /* The referee editing the starting copy: an amber warning on the strip. */

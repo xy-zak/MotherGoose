@@ -515,7 +515,7 @@ export function popMenu(anchor, items, opts = {}) {
   });
   (anchor.closest('dialog') || document.body).appendChild(menu);
   try { menu.showPopover(); } catch (e) {}
-  const r = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
+  const r = anchor.getBoundingClientRect(), m = { width: menu.offsetWidth, height: menu.offsetHeight };   // offset* ignore the opening animation's scale
   menu.style.left = Math.max(4, Math.min(r.right - m.width, innerWidth - m.width - 4)) + 'px';
   const below = r.bottom + 4, above = r.top - m.height - 4;
   menu.style.top = (opts.above ? (above >= 4 ? above : below) : (below + m.height <= innerHeight - 4 ? below : Math.max(4, above))) + 'px';

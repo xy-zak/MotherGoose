@@ -136,9 +136,7 @@ async function openPdf(blob, name, from = null) {
 async function insertPdf(blob, name, at) {
   const r = await readFile(blob, name, 'contents');
   if (!r) return;
-  let k = 1;   // its pictures' names start add<k>-, which nothing in the book has yet
-  while (D.book.html.includes('images/add' + k + '-') || D.inserts.some((i) => i.prefix === 'add' + k + '-')) k++;
-  D.inserts.push({ name, title: titleOf(r.meta, name), pdf: r.pdf, analysis: r.analysis, prefix: 'add' + k + '-',
+  D.inserts.push({ name, title: titleOf(r.meta, name), pdf: r.pdf, analysis: r.analysis,
     roles: Object.fromEntries(r.analysis.styles.map((s) => [s.key, s.role])),
     pageModes: Object.fromEntries(r.analysis.pages.map((p) => [p.n, p.mode])) });
   review.useLastInsert();
@@ -233,7 +231,7 @@ async function helpOverlay() {
   const v = await overlay({
     title: 'Help', icon: 'help',
     body: '<p><b>Duckling</b> makes a <b>book</b> from a PDF in five steps: open it, let Duckling read it, check the <b>styles</b> (which text is a heading and which is body text), tidy the <b>contents</b>, and save it into a campaign.</p>' +
-      '<p>The words are never changed. When something comes out wrong, a role, or keeping a page as a <b>picture</b>, usually fixes it, and players can always see the <b>original page</b>.</p>' +
+      '<p>The words are never changed. When something comes out wrong, a role, or making a page a <b>link</b> to the original, usually fixes it, and players can always see the <b>original page</b>. Pictures aren\'t copied into the book: where there is one worth seeing, the book links to its page of the PDF.</p>' +
       '<p>To change a saved book, use <b>⋯ → edit in Duckling</b> on its row in the dashboard. <b>insert a PDF here</b> then adds a smaller PDF under any section.</p>' +
       '<p><b>New here?</b> The <b>Duckling tutorial</b> walks through every step.</p>' +
       '<hr class="mg-rule"><div class="mg-section-label">Keyboard shortcuts</div>' + keysList(keys),
@@ -263,6 +261,14 @@ function dispatch(e) {
   attempt(ACTS[el.dataset.act])(el, e);
 }
 ['click', 'change', 'submit'].forEach((t) => document.addEventListener(t, dispatch));
+
+// A picture link in the preview (#pdf=n) shows that page here; it never leaves Duckling.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('#preview a[href^="#pdf="]');
+  if (!a) return;
+  e.preventDefault();
+  review.showPdfPage(parseInt(a.getAttribute('href').slice(5), 10));
+});
 
 picker.addEventListener('change', () => {
   const f = picker.files[0];

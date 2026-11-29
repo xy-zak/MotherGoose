@@ -30,7 +30,8 @@ function saveTabPrefs(p) {
 }
 
 // The pages in tab order: players' pages, then the referee's, each group in
-// this device's order, then the combined tab (host only).
+// this device's order, then the combined view (host only; it's folded into
+// All Books with the other books, see tabRow).
 export function arrange(files) {
   const order = tabPrefs().order;
   const pos = new Map(order.map((k, i) => [k, i]));
@@ -79,11 +80,34 @@ if (document.fonts) document.fonts.ready.then(fitTabs);
 const filterKey = () => 'mg-tabfilter:' + (S.session ? S.session.id : '');
 const tabFilter = () => savedTags(filterKey(), S.files);
 
-/** visibleFiles is the tabs on show: those matching the filter, and always the open one. */
+/** visibleFiles is the pages on show: those matching the filter, and always the open one. */
 export function visibleFiles() {
   const filter = tabFilter();
   return filter.length ? S.files.filter((f) => hasTags(f, filter) || fileKey(f) === S.active) : S.files;
 }
+
+/** BOOKS is the All Books tab's key: every book is under it, each a sub-tab. */
+export const BOOKS = 'books';
+/**
+ * tabRow is the tab row: the pages on show, with the books folded into one
+ * All Books tab where the first of them is ({ books: [files], scope }), the
+ * combined view first among them.
+ */
+export function tabRow() {
+  const row = [];
+  let g = null;
+  visibleFiles().forEach((f) => {
+    if (f.kind !== 'book') { row.push(f); return; }
+    if (!g) { g = { books: [], scope: f.scope }; row.push(g); }
+    g.books.push(f);
+  });
+  if (g) g.books.sort((a, b) => !!b.combined - !!a.combined);
+  return row;
+}
+/** rowKey is a tab's key: its page's, or BOOKS. */
+export const rowKey = (t) => t.books ? BOOKS : fileKey(t);
+/** bookGroup is the All Books tab's entry, or null. */
+export const bookGroup = () => tabRow().find((t) => t.books) || null;
 
 /** drawFilterBtn shows the filter button when pages have tags, shaded while filtering. */
 export function drawFilterBtn() {
@@ -179,7 +203,9 @@ function endTabDrag(drop) {
   renderLater = false;
   if (drop && d.moved) {
     // Tabs hidden by the tag filter keep their places: only the shown ones move.
-    const shown = Array.from(tabsEl.querySelectorAll('.tab')).map((t) => t.dataset.key);
+    // All Books moves its books together, in their own order.
+    const g = bookGroup();
+    const shown = Array.from(tabsEl.querySelectorAll('.tab')).flatMap((t) => t.dataset.key === BOOKS ? g.books.map(fileKey) : [t.dataset.key]);
     const on = new Set(shown);
     let j = 0;
     setOrder(S.files.map(fileKey).map((k) => (on.has(k) ? shown[j++] : k)));

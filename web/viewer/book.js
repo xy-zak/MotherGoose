@@ -11,6 +11,9 @@
 // PDF's fields over /ws/file: "note:<block id>" or "note:<block id>@<start>-<end>"
 // (text) and "fav:<section id>" ("always" or "session"; true reads as
 // "always"). Notes are only ever shown as text.
+//
+// Every book starts with a title page the reader makes (TITLE): it isn't in
+// book.html, so it has no entries, but it is a page like any other.
 import { $, api, attempt, enc, esc, formOverlay, ic, isTyping, notice, overlay, popMenu, toast } from '/_mg/ui.js';
 import { parseBook, outline, pages, pageOf, renderPage, layoutOf, blockText, search, highlight, exportPages } from '/_mg/bookview.js';
 
@@ -56,6 +59,9 @@ const KEEP = 'mg-book:' + books.map((B) => B && B.src).join('|');   // this devi
 const at = (B, id) => books.indexOf(B) + ':' + id;
 const fromAt = (s) => { const i = s.indexOf(':'); return { B: books[+s.slice(0, i)], id: s.slice(i + 1) }; };
 const narrow = () => matchMedia('(max-width: 900px)').matches;
+const TITLE = '_mg-title';   // Duckling's ids are b<n> and slugs, never this
+const pageIn = (B, id) => (id === TITLE ? TITLE : pageOf(B.doc, id));
+const place = (B, id) => flat.findIndex((x) => x.B === B && x.p.id === id);
 
 // ---- entries ------------------------------------------------------------------------
 
@@ -105,17 +111,21 @@ const layoutFor = (B, id) => B.layout || layoutOf(B.doc, id);
 function draw(keepScroll) {
   const top = pagesEl.scrollTop;
   const { B, id } = cur;
-  const sec = renderPage(bookEl, B.doc, id, { resolveImg: B.resolveImg, layout: B.layout || undefined, notes: notesOf(B) });
-  // A heading with nothing under it but pages: list them, so the page isn't empty.
-  const kids = B.kids.get(id) || [];
-  if (kids.length && sec.children.length <= 1) {
-    const ul = document.createElement('ul');
-    ul.className = 'bk-sub';
-    ul.innerHTML = kids.map((p) => '<li><button type="button" class="mg-btn quiet" data-go="' + esc(at(B, p.id)) + '">' + ic('next') + '<span></span></button></li>').join('');
-    ul.querySelectorAll('span').forEach((s, i) => { s.textContent = kids[i].title; });
-    bookEl.appendChild(ul);
+  if (id === TITLE) titlePage(B);
+  else {
+    const sec = renderPage(bookEl, B.doc, id, { resolveImg: B.resolveImg, layout: B.layout || undefined, notes: notesOf(B) });
+    // A heading with nothing under it but pages: list them, so the page isn't empty.
+    const kids = B.kids.get(id) || [];
+    if (kids.length && sec.children.length <= 1) {
+      const ul = document.createElement('ul');
+      ul.className = 'bk-sub';
+      ul.innerHTML = kids.map((p) => '<li><button type="button" class="mg-btn quiet" data-go="' + esc(at(B, p.id)) + '">' + ic('next') + '<span></span></button></li>').join('');
+      ul.querySelectorAll('span').forEach((s, i) => { s.textContent = kids[i].title; });
+      bookEl.appendChild(ul);
+    }
+    pdfLinks(B);
+    decorate();
   }
-  decorate();
   drawNav();
   drawToc();
   drawFavs();
@@ -125,6 +135,45 @@ function draw(keepScroll) {
   pagesEl.scrollTop = keepScroll ? top : 0;
 }
 
+// The title page: what the book is, and its chapters.
+function titlePage(B) {
+  const chapters = B.kids.get('').filter((p) => p.id !== TITLE);
+  const lang = B.doc.documentElement.getAttribute('lang') || '';
+  let language = lang;
+  try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || lang; } catch (e) {}
+  const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>';
+  bookEl.textContent = '';
+  if (lang) bookEl.setAttribute('lang', lang); else bookEl.removeAttribute('lang');
+  const d = document.createElement('div');
+  d.className = 'bk-title';
+  d.innerHTML = '<p class="mg-eyebrow">' + ic('kind-book') + '<span lang="en">MotherGoose book</span></p><h1></h1><p class="bk-file" lang="en"></p>' +
+    '<dl class="bk-facts" lang="en">' + fact('chapters', chapters.length) + fact('pages', B.pages.length - 1) + (lang ? fact('language', esc(language)) : '') +
+    fact('original PDF', B.hasSource ? ic('kind-pdf') + 'included' : 'not included') + '</dl>' +
+    (chapters.length ? '<h2 lang="en">Contents</h2><ol class="bk-chapters">' + chapters.map((p) => '<li><button type="button" class="bk-link" data-go="' + esc(at(B, p.id)) + '">' + esc(p.title) + '</button></li>').join('') + '</ol>' : '');
+  d.querySelector('h1').textContent = B.title;
+  d.querySelector('.bk-file').textContent = B.cfg.file;
+  bookEl.appendChild(d);
+}
+
+// Picture links (#pdf=<page>) show that page of source.pdf in the reader,
+// like original page. Without source.pdf, or in content added from another
+// PDF, they stay as text.
+function pdfLinks(B) {
+  bookEl.querySelectorAll('a[href^="#pdf="]').forEach((a) => {
+    const n = /^#pdf=(\d+)$/.exec(a.getAttribute('href'));
+    if (n && B.hasSource && !a.closest('section.added')) {
+      a.dataset.pdf = n[1];
+      a.title = 'Page ' + n[1] + ' of the original PDF';
+      return;
+    }
+    const s = document.createElement('span');
+    s.textContent = a.textContent;
+    s.title = B.hasSource ? 'This picture is in another PDF, which isn\'t in the book' : 'The original PDF isn\'t in this book';
+    a.replaceWith(s);
+  });
+  bookEl.querySelectorAll('.pdf-ref').forEach((p) => p.insertAdjacentHTML('afterbegin', ic('kind-pdf')));
+}
+
 // Each page heading gets ☆ and "⋯"; each entry's title gets ☆.
 function decorate() {
   bookEl.querySelectorAll('section[data-id]').forEach((sec) => {
@@ -132,7 +181,7 @@ function decorate() {
     if (!h || !/^H[1-6]$/.test(h.tagName)) return;
     const acts = document.createElement('span');
     acts.className = 'bk-acts';
-    acts.innerHTML = '<button type="button" class="mg-btn quiet small bk-star" data-fav="' + esc(sec.dataset.id) + '" aria-haspopup="menu"></button>' +
+    acts.innerHTML = ['always', 'session'].map((k) => '<button type="button" class="mg-btn quiet small bk-star ' + k + '" data-fav="' + esc(sec.dataset.id) + '" data-kind="' + k + '"></button>').join('') +
       (sec.parentElement === bookEl ? '<button type="button" class="mg-btn quiet small" data-menu="' + esc(sec.dataset.id) + '" aria-haspopup="menu" title="Original page, export">' + ic('more') + '</button>' : '');
     if (acts.lastChild.dataset.menu) acts.lastChild.setAttribute('aria-label', 'More for ' + titleOf(cur.B, sec.dataset.id));
     h.appendChild(acts);
@@ -142,55 +191,99 @@ function decorate() {
 
 function drawStars() {
   bookEl.querySelectorAll('[data-fav]').forEach((b) => {
-    const f = favOf(cur.B, b.dataset.fav), t = titleOf(cur.B, b.dataset.fav);
-    b.setAttribute('aria-pressed', String(!!f));
-    b.classList.toggle('on', !!f);
-    b.title = f === 'always' ? 'Favourite' : f === 'session' ? 'Favourite this session' : 'Favourite…';
-    b.setAttribute('aria-label', (f ? b.title + ': ' : 'Favourite ') + t);
-    // The word says which kind, not the colour alone.
-    b.innerHTML = ic('star') + (f === 'session' ? '<span class="bk-sess">session</span>' : '');
+    const k = b.dataset.kind, on = favOf(cur.B, b.dataset.fav) === k, what = k === 'always' ? 'Favourite' : 'Favourite this session';
+    b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('on', on);
+    b.title = what + (k === 'always' ? ': kept until removed' : ': the next monster, cleared with clear') + (on ? ' (on: click to remove)' : '');
+    b.setAttribute('aria-label', what + ': ' + titleOf(cur.B, b.dataset.fav));
+    // Two shapes (filled, dashed), so the kind isn't told by colour alone.
+    b.innerHTML = ic(FAV_ICON[k]);
+  });
+  // A favourite's blocks take its colour (book.css).
+  bookEl.querySelectorAll('section[data-id]').forEach((s) => {
+    const f = favOf(cur.B, s.dataset.id);
+    if (f) s.dataset.fk = f; else delete s.dataset.fk;
   });
 }
 
+// Previous and next, in the toolbar, named after the pages they go to (a
+// title page by its book's name).
 function drawNav() {
-  const i = flat.findIndex((x) => x.B === cur.B && x.p.id === cur.id);
-  const prev = flat[i - 1], next = flat[i + 1];
-  const btn = (x, label, icon, withTitle) => x
-    ? '<button type="button" class="mg-btn quiet' + (withTitle ? '' : ' small') + '" data-go="' + esc(at(x.B, x.p.id)) + '" title="' + esc(label + ': ' + x.p.title) + '">' +
-      (icon === 'prev' ? ic('prev') : '') + '<span>' + esc(withTitle ? x.p.title : label) + '</span>' + (icon === 'next' ? ic('next') : '') + '</button>'
-    : '<span></span>';
+  const i = place(cur.B, cur.id);
+  $('pdfBtn').disabled = !cur.B.hasSource;
+  if (!cur.B.hasSource) $('pdfBtn').title = 'The original PDF isn\'t in this book';
+  [['prevBtn', flat[i - 1], 'previous', '← or p'], ['nextBtn', flat[i + 1], 'next', '→ or n']].forEach(([b, x, label, keys]) => {
+    const name = x ? (x.p.id === TITLE ? x.B.title : x.p.title) : label;
+    $(b).disabled = !x;
+    $(b).querySelector('.t').textContent = name;
+    $(b).title = x ? label + ': ' + (combined && x.B !== cur.B ? x.B.title + ' › ' : '') + x.p.title + ' (' + keys + ')' : 'No ' + label + ' page';
+    $(b).setAttribute('aria-label', x ? label + ': ' + name : 'No ' + label + ' page');
+  });
   const p = cur.B.byId.get(cur.id);
   const crumbs = [];
   for (let a = p && p.parent; a; a = cur.B.byId.get(a).parent) crumbs.unshift(cur.B.byId.get(a));
   $('navTop').innerHTML = '<ol class="bk-crumbs">' +
     (combined ? '<li>' + ic('kind-book') + esc(cur.B.title) + '</li>' : '') +
     crumbs.map((c) => '<li><button type="button" class="bk-link" data-go="' + esc(at(cur.B, c.id)) + '">' + esc(c.title) + '</button></li>').join('') +
-    '<li aria-current="page">' + esc(p ? p.title : '') + '</li></ol>' +
-    '<span class="bk-pn">' + btn(prev, 'previous', 'prev') + btn(next, 'next', 'next') + '</span>';
-  $('navBottom').innerHTML = btn(prev, 'previous', 'prev', true) + btn(next, 'next', 'next', true);
+    '<li aria-current="page">' + esc(p ? p.title : '') + '</li></ol>';
 }
+$('prevBtn').onclick = () => step(-1);
+$('nextBtn').onclick = () => step(1);
 
 // go shows a page, or the page holding a section or block, scrolled to it.
 // query: the words of a search to mark there.
 function go(B, id, { flash = false, query = '' } = {}) {
-  const pid = B && B.doc && pageOf(B.doc, id);
+  const pid = B && B.doc && pageIn(B, id);
   if (!pid) return;
-  if (!cur || cur.B !== B || cur.id !== pid) {
+  setPdf(false);
+  const fresh = !cur || cur.B !== B || cur.id !== pid;
+  if (fresh) {
+    const dir = cur ? Math.sign(place(B, pid) - place(cur.B, cur.id)) : 0;
     cur = { B, id: pid };
     openBranch(B, pid);
     draw();
+    if (dir) slideIn(dir);
   }
   remember(id);
   if (narrow()) side('');
   const el = id === pid ? null : shown(id);
-  if (!el) { pagesEl.scrollTop = 0; return; }
+  if (!el) { glide(0); return; }   // also stops a glide still running on the page before
   const mark = query ? highlight(el, query) : null;
-  (mark || el).scrollIntoView({ block: mark ? 'center' : 'start' });
+  glide(scrollFor(mark || el, !!mark));
   if (flash) {
     el.classList.remove('bk-flash');
     void el.offsetWidth;
     el.classList.add('bk-flash');
   }
+}
+
+// Moving around the book is a quick scroll, not a cut: a new page slides in
+// from the side of the book it is on, then scrolls to its place. How fast
+// follows the animation setting; with it off, it jumps.
+const anim = () => document.documentElement.getAttribute('data-anim') || 'full';
+function slideIn(dir) {
+  bookEl.classList.remove('bk-in-next', 'bk-in-prev');
+  void bookEl.offsetWidth;   // restarts the animation
+  bookEl.classList.add(dir > 0 ? 'bk-in-next' : 'bk-in-prev');
+}
+let gliding = 0;
+function glide(y) {
+  cancelAnimationFrame(gliding);
+  const from = pagesEl.scrollTop, ms = anim() === 'off' ? 0 : anim() === 'reduced' ? 120 : 260;
+  if (!ms || Math.abs(y - from) < 2) { pagesEl.scrollTop = y; return; }
+  const t0 = performance.now();
+  const tick = (t) => {
+    const k = Math.min(1, (t - t0) / ms);
+    pagesEl.scrollTop = from + (y - from) * (1 - Math.pow(1 - k, 3));   // ease out
+    if (k < 1) gliding = requestAnimationFrame(tick);
+  };
+  gliding = requestAnimationFrame(tick);
+}
+// The scroll that puts el at the top of the page (or, centre, in the middle).
+function scrollFor(el, centre) {
+  const r = el.getBoundingClientRect(), top = pagesEl.getBoundingClientRect().top;
+  const y = pagesEl.scrollTop + r.top - top - (centre ? (pagesEl.clientHeight - r.height) / 2 : 8);
+  return Math.max(0, Math.min(y, pagesEl.scrollHeight - pagesEl.clientHeight));
 }
 
 function remember(id) {
@@ -199,8 +292,7 @@ function remember(id) {
 }
 
 function step(d) {
-  const i = flat.findIndex((x) => x.B === cur.B && x.p.id === cur.id);
-  const n = flat[i + d];
+  const n = flat[place(cur.B, cur.id) + d];
   if (n) go(n.B, n.p.id);
 }
 
@@ -247,10 +339,11 @@ $('tocList').addEventListener('click', (e) => {
 
 // ---- favourites (right) ------------------------------------------------------------
 
+const FAV_ICON = { always: 'star', session: 'star-session' };
 function drawFavs() {
   const group = (kind, label, empty) => {
     const rows = books.map((B) => ({ B, ids: favIds(B, kind) })).filter((r) => r.ids.length);
-    return '<section class="bk-fgroup"><div class="bk-fhead"><h2>' + label + '</h2>' +
+    return '<section class="bk-fgroup ' + kind + '"><div class="bk-fhead"><h2>' + label + '</h2>' +
       (kind === 'session' && rows.length ? '<button type="button" class="mg-btn quiet small" id="clearSession" title="Remove every favourite of this session (undo is offered)">' + ic('close') + '<span>clear</span></button>' : '') + '</div>' +
       (rows.length ? rows.map(({ B, ids }) => (combined ? '<h3 class="bk-fbook">' + ic('kind-book') + esc(B.title) + '</h3>' : '') + '<ul>' + ids.map((id) => {
         const page = pageOf(B.doc, id);
@@ -258,8 +351,8 @@ function drawFavs() {
           '<span class="t">' + esc(titleOf(B, id)) + '</span>' + (page !== id ? '<span class="where">' + esc(titleOf(B, page)) + '</span>' : '') + '</button></li>';
       }).join('') + '</ul>').join('') : '<p class="bk-empty">' + empty + '</p>') + '</section>';
   };
-  $('favList').innerHTML = group('always', 'always', 'None yet. ' + ic('star') + ' on a heading, then <b>favourite</b>: major rules, useful tables.') +
-    group('session', 'this session', 'None yet. ' + ic('star') + ' then <b>favourite this session</b>: the next monster.');
+  $('favList').innerHTML = group('always', ic('star') + 'always', 'None yet. ' + ic('star') + ' on a heading: major rules, useful tables.') +
+    group('session', ic('star-session') + 'this session', 'None yet. ' + ic('star-session') + ' on a heading: the next monster.');
 }
 
 function clearSession() {
@@ -267,21 +360,13 @@ function clearSession() {
   books.forEach((B) => favIds(B, 'session').forEach((id) => gone.push([B, id])));
   gone.forEach(([B, id]) => setEntry(B, 'fav:' + id, null));
   notice({
-    text: 'Cleared ' + gone.length + (gone.length === 1 ? ' favourite' : ' favourites') + ' of this session.', icon: 'star',
+    text: 'Cleared ' + gone.length + (gone.length === 1 ? ' favourite' : ' favourites') + ' of this session.', icon: 'star-session',
     action: { label: 'undo', icon: 'reset', run: () => gone.forEach(([B, id]) => setEntry(B, 'fav:' + id, 'session')) }
   });
 }
 
 $('favList').addEventListener('click', (e) => { if (e.target.closest('#clearSession')) clearSession(); });
 
-function starMenu(btn, B, id) {
-  const f = favOf(B, id);
-  popMenu(btn, [
-    ...(f !== 'always' ? [{ label: 'favourite', icon: 'star', run: () => setEntry(B, 'fav:' + id, 'always') }] : []),
-    ...(f !== 'session' ? [{ label: 'favourite this session', icon: 'star', run: () => setEntry(B, 'fav:' + id, 'session') }] : []),
-    ...(f ? [{ label: 'remove', icon: 'close', run: () => setEntry(B, 'fav:' + id, null) }] : [])
-  ], { label: 'Favourite ' + titleOf(B, id) });
-}
 
 // ---- narrow screens: both sides slide in --------------------------------------------
 
@@ -305,7 +390,7 @@ $('sideBack').onclick = () => side('');
 // Every "go to" button: contents, favourites, previous and next, the breadcrumb.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]');
-  if (!b || !(b.closest('.bk-side') || b.closest('.bk-nav') || b.closest('.bk-sub'))) return;
+  if (!b || !(b.closest('.bk-side') || b.closest('.bk-nav') || b.closest('.bk-sub') || b.closest('.bk-title'))) return;
   const { B, id } = fromAt(b.dataset.go);
   go(B, id, { flash: !!b.closest('#favs') && pageOf(B.doc, id) !== id });
 });
@@ -314,9 +399,12 @@ document.addEventListener('click', (e) => {
 
 bookEl.addEventListener('click', (e) => {
   const fav = e.target.closest('[data-fav]');
-  if (fav) { starMenu(fav, cur.B, fav.dataset.fav); return; }
+  // Each star toggles its kind; pressing the other kind switches to it.
+  if (fav) { const k = fav.dataset.kind; setEntry(cur.B, 'fav:' + fav.dataset.fav, favOf(cur.B, fav.dataset.fav) === k ? null : k); return; }
   const menu = e.target.closest('[data-menu]');
   if (menu) { pageMenu(menu, cur.B, menu.dataset.menu); return; }
+  const pic = e.target.closest('a[data-pdf]');
+  if (pic) { e.preventDefault(); showPdf(cur.B, +pic.dataset.pdf); return; }
   const a = e.target.closest('a[href^="#"]');
   if (a) { e.preventDefault(); go(cur.B, decodeURIComponent(a.getAttribute('href').slice(1))); return; }
   if (String(getSelection())) return;   // selecting words, not tapping
@@ -339,9 +427,74 @@ function pageMenu(btn, B, id) {
   ], { label: 'More for ' + titleOf(B, id) });
 }
 
-function originalPage(B, n) {
-  window.open('/_mg/viewer/pdf.html?src=' + enc(B.src + '/source.pdf') + '#page=' + n, '_blank', 'noopener');
+function originalPage(B, n) { showPdf(B, n); }
+
+// ---- the original PDF, in place of the text ------------------------------------------
+// The toolbar's switch, original page and picture links show source.pdf in
+// the reader (the PDF viewer in a frame), at a page. Going anywhere in the
+// book switches back to the text, which kept its place underneath.
+const pdfView = $('pdfView');
+const pdfUrl = (B, n) => '/_mg/viewer/pdf.html?src=' + enc(B.src + '/source.pdf') + '#page=' + n;
+let pdfOn = false, pdfPageNext = 0;   // what was asked for: the switch may still be playing
+function showPdf(B, n) {
+  if (pdfView.dataset.src !== B.src) { pdfView.dataset.src = B.src; pdfView.src = pdfUrl(B, n); }
+  else pdfPageNext = n;
+  if (pdfOn) toPage(); else setPdf(true);
 }
+// PDF.js can only move to a page it has laid out, so not while the frame is hidden.
+function toPage() {
+  if (pdfPageNext && !pdfView.hidden) pdfView.contentWindow.postMessage({ mg: 'page', page: pdfPageNext }, location.origin);
+  pdfPageNext = 0;
+}
+function setPdf(on) {
+  if (on === pdfOn) return;
+  pdfOn = on;
+  const b = $('pdfBtn');
+  b.setAttribute('aria-pressed', String(on));
+  b.querySelector('use').setAttribute('href', '/_mg/icons.svg#' + (on ? 'kind-book' : 'kind-pdf'));
+  b.querySelector('.lbl').textContent = on ? 'book text' : 'original PDF';
+  b.title = on ? 'Back to the book\'s text (v)' : 'The original PDF, at this page (v)';
+  channel(() => { pdfView.hidden = !on; fitPdf(); toPage(); });
+}
+// Switching between the text and the PDF changes channel, like switching
+// dashboards (theme.css): the one shown goes off to a line, then the other
+// comes on through static. Reduced: a fade; off: at once.
+let switching = 0;
+function channel(swap) {
+  const a = anim(), body = document.body;
+  const lit = () => (pdfView.hidden ? $('pages') : pdfView);
+  clearTimeout(switching);   // a switch still playing: this one takes over
+  body.querySelectorAll('.bk-static').forEach((s) => s.remove());
+  body.classList.remove('bk-switching');
+  if (a === 'off') { swap(); return; }
+  const on = () => {
+    lit().classList.remove('bk-off');
+    swap();
+    const to = lit();
+    to.classList.remove('bk-on');
+    void to.offsetWidth;   // restarts the animation
+    to.classList.add('bk-on');
+    if (a !== 'full') return;
+    const st = document.createElement('div');
+    st.className = 'mg-static bk-static';
+    st.setAttribute('aria-hidden', 'true');
+    body.appendChild(st);
+    switching = setTimeout(() => { st.remove(); body.classList.remove('bk-switching'); }, 480);
+  };
+  if (a !== 'full') { on(); return; }
+  body.classList.add('bk-switching');
+  lit().classList.add('bk-off');
+  switching = setTimeout(on, 200);
+}
+// A frame doesn't stretch between top and bottom like a div: it ends where the toolbar starts.
+function fitPdf() { if (!pdfView.hidden) pdfView.style.height = Math.max(0, document.querySelector('.vtools.bk').getBoundingClientRect().top - 6) + 'px'; }
+addEventListener('resize', fitPdf);
+// The PDF page a book page starts on (1 for the title page, or content from another PDF).
+function pdfPage(B, id) {
+  const sec = B.doc.getElementById(id);
+  return (sec && !sec.closest('section.added') && parseInt((sec.closest('[data-page]') || sec).getAttribute('data-page'), 10)) || 1;
+}
+$('pdfBtn').onclick = () => (pdfOn ? setPdf(false) : showPdf(cur.B, pdfPage(cur.B, cur.id)));
 
 // ---- notes ------------------------------------------------------------------------------
 
@@ -576,13 +729,13 @@ const favTitle = (what) => (combined ? 'Favourites' : cur.B.title + ': favourite
 
 $('exportBtn').onclick = () => {
   const B = cur.B, page = [{ doc: B.doc, ids: [cur.id], resolveImg: B.resolveImg, layout: B.layout }], pt = titleOf(B, cur.id);
-  const always = favParts('always'), session = favParts('session');
+  const always = favParts('always'), session = favParts('session'), title = cur.id === TITLE;
   popMenu($('exportBtn'), [
-    { label: 'download this page', icon: 'export', run: () => download(page, pt) },
+    { label: 'download this page', icon: 'export', disabled: title, run: () => download(page, pt) },
     { label: 'download favourites', icon: 'star', disabled: !always.length, run: () => download(always, favTitle('')) },
-    { label: 'download this session\'s favourites', icon: 'star', disabled: !session.length, run: () => download(session, favTitle(', this session')) },
+    { label: 'download this session\'s favourites', icon: 'star-session', disabled: !session.length, run: () => download(session, favTitle(', this session')) },
     ...(isHost ? ['-',
-      { label: 'add this page to campaign', icon: 'add', run: () => addToCampaign(B, page, pt) },
+      { label: 'add this page to campaign', icon: 'add', disabled: title, run: () => addToCampaign(B, page, pt) },
       { label: 'add favourites to campaign', icon: 'add', disabled: !always.length, run: () => addToCampaign(B, always, favTitle('')) },
       { label: 'add this session\'s favourites to campaign', icon: 'add', disabled: !session.length, run: () => addToCampaign(B, session, favTitle(', this session')) }] : [])
   ], { above: true, label: 'Export' });
@@ -706,8 +859,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('notePop').hidden) { e.preventDefault(); hidePop(true); return; }
   if (e.key === 'Escape' && !$('sideBack').hidden) { e.preventDefault(); side(''); return; }
   if (e.key === 'Escape' && !$('noteAdd').hidden) { hideNoteAdd(); return; }
+  if (e.key === 'Escape' && pdfOn) { setPdf(false); return; }
   if (isTyping(e) || document.querySelector('dialog[open], .mg-menu') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === '/') openFind();
+  else if (e.key === 'v' && !$('pdfBtn').disabled) $('pdfBtn').click();
   else if (e.key === 'o' && narrow()) side($('toc').classList.contains('open') ? '' : 'toc');
   else if (e.key === 'f' && narrow()) side($('favs').classList.contains('open') ? '' : 'favs');
   else if (e.key === 'ArrowRight' || e.key === 'n' || e.key === 'j') step(1);
@@ -724,6 +879,9 @@ async function read(B) {
   B.doc = parseBook(await r.text());
   if (B.doc.title) B.title = B.doc.title;
   B.pages = pages(B.doc);
+  if (!B.pages.length) throw new Error('This book has no sections to show.');
+  B.pages.unshift({ id: TITLE, title: 'title page', level: 0, path: [], parent: '', layout: 'one' });
+  B.titles.set(TITLE, 'title page');
   B.pages.forEach((p) => {
     p.depth = p.parent ? B.byId.get(p.parent).depth + 1 : 0;
     B.byId.set(p.id, p);
@@ -732,7 +890,6 @@ async function read(B) {
   });
   const walk = (list) => list.forEach((n) => { B.titles.set(n.id, n.title); B.order.push(n.id); walk(n.children); });
   walk(outline(B.doc));
-  if (!B.pages.length) throw new Error('This book has no sections to show.');
 }
 
 async function main() {
@@ -747,11 +904,9 @@ async function main() {
   errs.forEach((m) => toast('Couldn\'t open ' + m, true));
   if (!combined) { $('name').textContent = books[0].title; document.title = books[0].title + ' · MotherGoose'; }
   flat = books.reduce((all, B) => all.concat(B.pages.map((p) => ({ B, p }))), []);
-  books.forEach((B) => {
-    connect(B);
-    // Original page needs the PDF kept in the book.
-    fetch(B.partUrl('source.pdf'), { method: 'HEAD' }).then((x) => { B.hasSource = x.ok; }).catch(() => {});
-  });
+  books.forEach(connect);
+  // Original page and picture links need the PDF kept in the book; known before the first page is drawn.
+  await Promise.all(books.map((B) => fetch(B.partUrl('source.pdf'), { method: 'HEAD' }).then((x) => { B.hasSource = x.ok; }).catch(() => {})));
   // Only the referee adds to a campaign.
   fetch('/api/info').then((x) => { isHost = x.ok; }).catch(() => {});
 
@@ -760,9 +915,9 @@ async function main() {
   try { start = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
   if (!combined && start) start = '0:' + start;
   const saved = load(KEEP, '');
-  const ok = (s) => { if (!s || s.indexOf(':') < 0) return null; const x = fromAt(s); return x.B && pageOf(x.B.doc, x.id) ? x : null; };
-  const where = ok(start) || ok(saved) || { B: books[0], id: books[0].pages[0].id };
-  go(where.B, where.id, { flash: where.id !== pageOf(where.B.doc, where.id) });
+  const ok = (s) => { if (!s || s.indexOf(':') < 0) return null; const x = fromAt(s); return x.B && pageIn(x.B, x.id) ? x : null; };
+  const where = ok(start) || ok(saved) || { B: books[0], id: TITLE };
+  go(where.B, where.id, { flash: where.id !== pageIn(where.B, where.id) });
 }
 
 if (!books.length || books.some((B) => !B)) fail('This reader only opens books from this MotherGoose server.');

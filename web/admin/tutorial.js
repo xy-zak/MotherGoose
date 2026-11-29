@@ -51,7 +51,7 @@ function tourSteps() {
       '<li>the <b class="referee">referee\'s dashboard</b> label: this page only opens on this computer, the host</li>' +
       '<li>' + ic('join') + ' <b>join info</b>: the address players open (<kbd>j</kbd>)</li>' +
       '<li>' + ic('duckling') + ' <b>duckling</b>: make a <b>book</b> from a PDF rulebook</li>' +
-      '<li>' + ic('view') + ' <b class="players">referee view</b>: every page of this campaign as tabs, live or not, where you read, type and take notes. This page arranges; that one is where pages are used. Both stay in this tab</li>' +
+      '<li>' + ic('view') + ' <b class="referee">referee view</b>: every page of this campaign as tabs, live or not, where you read, type and take notes. This page arranges; that one is where pages are used. Both stay in this tab</li>' +
       '<li>' + ic('data') + ' <b>data folder</b>: where everything is kept on this computer, with a button to open it</li>' +
       '<li>' + ic('settings') + ' <b>display</b>: theme, font and icons, for this device</li>' +
       '<li>' + ic('help') + ' <b>help</b>: shortcuts, this tutorial, and <b>Making HTML pages</b> (<kbd>?</kbd>)</li></ul>' +

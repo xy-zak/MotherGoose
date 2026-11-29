@@ -31,7 +31,7 @@ function tourSteps() {
       '<p>Drop a PDF here, or press to choose one (<kbd>o</kbd>). From the dashboard, <b>⋯ → make a book</b> on a PDF\'s row, or <b>+ add → book from a PDF</b>, opens it here straight away.</p>' +
       '<p>A PDF with a password asks for it.</p>' },
     { section: 'Open and read', title: 'Read', target: stepBtn('read'), text:
-      '<p>Duckling reads the PDF page by page: its text, fonts, pictures and layout. A bar shows how far it has got, and <b>cancel</b> (<kbd>esc</kbd>) stops it.</p>' +
+      '<p>Duckling reads the PDF page by page: its text, fonts and layout, and where the pictures worth seeing are. A bar shows how far it has got, and <b>cancel</b> (<kbd>esc</kbd>) stops it.</p>' +
       '<p>A 30-page PDF takes a few seconds; a big rulebook, under a minute.</p>' },
 
     { section: 'Styles', title: 'A role for each style', target: on('styles', '.dk-side'), text:
@@ -51,16 +51,17 @@ function tourSteps() {
     { section: 'Contents', title: 'Layout', target: on('contents', '.dk-layout'), text:
       '<p>How a page is laid out in the reader: <b>one column</b>, <b>two columns</b>, or <b>cards</b>, each entry (a spell, a monster) as a card in a grid.</p>' +
       '<p>Duckling suggests cards where a page holds three or more entries. Each reader can still change it on their own device.</p>' },
-    { section: 'Contents', title: 'Text or picture', target: on('contents', '.dk-orig'), text:
+    { section: 'Contents', title: 'Text, link or ignore', target: on('contents', '.dk-orig'), text:
       '<p>The original page, beside its transcription. <kbd>←</kbd> <kbd>→</kbd> turn the pages.</p>' +
-      '<p><b>text</b> or <b>picture</b> decides how this page goes into the book: maps, character sheets and full-page art are best kept as a <b>picture</b>, exactly as printed. Duckling suggests one for each page.</p>' +
+      '<p><b>text</b>, <b>link</b> or <b>ignore</b> decides how this page goes into the book. Maps, character sheets and full-page art are best as a <b>link</b>: the book says where they are, and players open that page of the original PDF. Duckling suggests one for each page.</p>' +
+      '<p>Pictures are never copied into the book. Where a page has one worth seeing, the book has a link to it, with its caption; press it in the preview to see that page here.</p>' +
       (editing && !D.analysis ? '<p>When editing a saved book, this shows the PDF you insert into it.</p>' : '') },
 
     { section: 'Save', title: 'Save into a campaign', target: on('save', '.dk-narrow .mg-panel'), text: () =>
       (D.book
         ? '<p>Saving replaces the book where it is. You can change its title and language.</p>'
         : '<p>Pick the campaign, whether it\'s for the <b class="players">players</b> or only the <b class="referee">referee</b>, the title, the file name and the language (it gives the right word breaks and screen reader voice).</p>' +
-          '<p><b>keep the original PDF</b> lets every section show its <b>original page</b>; the book then gets as big as the PDF.</p>') +
+          '<p><b>keep the original PDF</b> lets every section show its <b>original page</b>, and makes the links to pictures open; the book then gets as big as the PDF.</p>') +
       '<p>Then <b>open the book</b> in the referee view, or <b>open the dashboard</b>.</p>' },
 
     { section: 'Editing a book', title: 'Edit a saved book', target: editing ? on('contents', '[data-act="insert"]') : null, text:

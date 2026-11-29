@@ -1,10 +1,10 @@
-// Save: the book goes into a campaign as a .duck. book.html, its pictures
-// (picture pages and images cut out of pages) and (when kept) the original
-// PDF are posted as parts; the server writes the zip (internal/book). An
-// edited book replaces itself: only new pictures are sent, and the parts it
-// already has are kept by name.
+// Save: the book goes into a campaign as a .duck. book.html and (when kept,
+// as by default: the picture links open it) the original PDF are posted as
+// parts; the server writes the zip (internal/book). An edited book replaces
+// itself, keeping the parts it already has by name (its PDF, and the pictures
+// of a book made before picture links).
 import { api, confirmDialog, dashboardUrl, enc, esc, ic, notice, refereeUrl, SCOPE, toast, withIcon } from '/_mg/ui.js';
-import { finalDoc, imageBlob, imageSource, useBook } from './review.js';
+import { finalDoc, useBook } from './review.js';
 import { D, app } from './state.js';
 
 let sessions = [];   // the campaigns, loaded when the step opens
@@ -55,7 +55,7 @@ function form() {
       '<label class="mg-field"><span>Language <span class="hint">a code like en, de or fr: it gives the right word breaks and screen reader voice</span></span>' +
         '<input class="mg-input dk-lang" name="lang" maxlength="20" required value="' + esc(D.lang) + '" autocomplete="off" spellcheck="false"></label>' +
       '<label class="mg-field check"><input type="checkbox" name="keep" checked><span>keep the original PDF' +
-        '<span class="hint">for original page on every section; the book gets as big as the PDF (' + Math.round(D.file.size / 1048576) + ' MB)</span></span></label>' +
+        '<span class="hint">for original page on every section and the links to pictures; the book gets as big as the PDF (' + Math.round(D.file.size / 1048576) + ' MB)</span></span></label>' +
       '<p class="mg-muted mg-small" id="saveStatus" aria-live="polite"></p>' +
       '<div class="dk-actions">' + (D.saved ? savedLinks() : '') +
         '<button type="submit" class="mg-btn primary" title="Save the book into the campaign">' + withIcon('check', 'save') + '</button></div>' +
@@ -95,6 +95,8 @@ async function save(form) {
   if (name === '.duck' || /[/\\]/.test(name)) { toast('The file name can\'t be empty or have / or \\ in it.', true); f.name.focus(); return; }
   if (!LANG.test(lang)) { toast('The language is a short code, like en, de or pt-BR.', true); f.lang.focus(); return; }
   const taken = !ed && (s.files[scope] || []).some((x) => x.name === name);
+  const refs = D.doc.querySelectorAll('.pdf-ref a').length;
+  if (!ed && !f.keep.checked && refs && !(await confirmDialog('Without the PDF', 'The book has ' + refs + ' link' + (refs === 1 ? '' : 's') + ' to pictures in the original PDF. Without the PDF, they won\'t open. Save without it?', 'save without it', { icon: 'warning' }))) return;
   if (taken && !(await confirmDialog('Replace book', '"' + s.name + '" already has ' + name + ' for the ' + SCOPE[scope].label + '. Replace it? Its notes and favourites stay.', 'replace', { icon: 'upload' }))) return;
   D.title = title; D.lang = lang; D.session = s.id;
   const status = (t) => { const el = document.getElementById('saveStatus'); if (el) el.textContent = t; };
@@ -108,16 +110,9 @@ async function save(form) {
     fd.append('scope', scope);
     fd.append('name', name);
     fd.append('book', new Blob([html], { type: 'text/html' }), 'book.html');
-    // Every picture the book shows: drawn from its PDF, or (editing) kept from the book.
-    const keep = ed && ed.source ? ['source.pdf'] : [];
-    const pics = [...new Set([...doc.querySelectorAll('img[src^="images/"]')].map((i) => i.getAttribute('src')))];
-    for (let i = 0; i < pics.length; i++) {
-      const src = imageSource(pics[i]);
-      if (!src) { if (ed) keep.push(pics[i]); continue; }
-      status('Drawing picture ' + (i + 1) + ' of ' + pics.length + '…');
-      const b = await imageBlob(src);
-      if (b) fd.append('image', b, pics[i].slice('images/'.length));
-    }
+    // Only a book being edited has parts to keep; new content never has pictures.
+    const keep = ed ? [...new Set([...doc.querySelectorAll('img[src^="images/"]')].map((i) => i.getAttribute('src')))] : [];
+    if (ed && ed.source) keep.push('source.pdf');
     keep.forEach((k) => fd.append('keep', k));
     if (!ed && f.keep.checked) fd.append('source', D.file, 'source.pdf');
     status('Saving…');

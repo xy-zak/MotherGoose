@@ -1,7 +1,11 @@
 // Player view: one tab per page of the live campaign, each in a kept-alive
 // iframe so switching tabs never loses scroll position. On the host it is the
 // referee view: any campaign, live or not (?campaign=), with the referee's
-// pages too, and a combined tab with every book of the campaign.
+// pages too.
+//
+// Books share one All Books tab, with a strip of sub-tabs above the page to
+// pick one (like whose copy), and on the host with two or more books, "all
+// books" first: the combined view, every book of the campaign in one reader.
 //
 // Per-player pages: each player picks their name from the campaign's party
 // (kept by a cookie the server sets) and sees their own copy. The referee
@@ -22,7 +26,7 @@ import {
 import { tourRunning } from '/_mg/tour.js';
 import { bootScreen, switchLinks } from '/_mg/fx.js';
 import { activeFile, app, fileKey, frameKey, meName, previewing, S, whoNow } from './state.js';
-import { arrange, drawFilterBtn, filterOverlay, fitTabs, redrawWhenFree, visibleFiles } from './tabs.js';
+import { arrange, BOOKS, bookGroup, drawFilterBtn, filterOverlay, fitTabs, redrawWhenFree, rowKey, tabRow } from './tabs.js';
 import { renderWho, renderPick, renderAsk, pickName } from './who.js';
 import { markSeen, primeSeen, seenState } from './seen.js';
 
@@ -35,6 +39,7 @@ import { isJumpKey, quickJump } from '/_mg/jump.js';
 const FULL_KEY = 'mg-full';      // full screen, kept for the campaign it was chosen in
 const VIEW_AS_KEY = 'mg-view-as';
 const pickKey = () => 'mg-pick:' + (S.session ? S.session.id : '');
+const bookKey = () => 'mg-books:' + (S.session ? S.session.id : '');   // the book last open under All Books, on this device
 
 // The referee view (the host) takes ?campaign= (the campaign shown; none:
 // the live one), &page=<scope>/<file> (the tab) and &who=<player> (that
@@ -66,19 +71,19 @@ function copyFor(f) {
   return whoNow() || null;
 }
 
-// The combined tab (host only): every book of the campaign in one reader,
-// always the last tab. Its "modified" changes when a book comes, goes or is
-// replaced, so its frame reloads like a viewer's.
+// The combined view (host only): every book of the campaign in one reader,
+// the first sub-tab of All Books, "all books". Its "modified" changes when a
+// book comes, goes or is replaced, so its frame reloads like a viewer's.
 function withCombined(files) {
   const books = files.filter((f) => f.kind === 'book');
   if (!S.isHost || previewing() || books.length < 2) return files;
-  return files.concat({ scope: 'gm', name: 'combined', title: 'combined', kind: 'book', combined: true, tags: [], perPlayer: false,
+  return files.concat({ scope: 'gm', name: 'combined', title: 'all books', kind: 'book', combined: true, tags: [], perPlayer: false,
     description: 'Every book of this campaign in one reader: one search, and notes and favourites that show in each book too.',
     modified: books.map((f) => fileKey(f) + '@' + f.modified).join(',') });
 }
 
 // Where a tab's frame loads from: the page or its viewer, or for the
-// combined tab the book reader with every book, in tab order.
+// combined view the book reader with every book, in tab order.
 function frameUrl(f, who, bust) {
   if (!f.combined) return viewUrl(S.session.id, f, bust, who, S.isHost && !previewing());
   return '/_mg/viewer/book.html?' + S.files.filter((x) => x.kind === 'book' && !x.combined)
@@ -269,43 +274,19 @@ function render() {
   // tabs starts with a label in its colour.
   const grouped = S.files.some((f) => f.scope === 'gm');
   let lastScope = null;
-  visibleFiles().forEach((f, i) => {
-    if (grouped && lastScope !== f.scope) {
+  tabRow().forEach((t, i) => {
+    if (grouped && lastScope !== t.scope) {
       const g = document.createElement('span');
-      g.className = 'tab-group ' + SCOPE[f.scope].cls;
+      g.className = 'tab-group ' + SCOPE[t.scope].cls;
       g.setAttribute('aria-hidden', 'true');
-      g.innerHTML = withIcon(SCOPE[f.scope].icon, SCOPE[f.scope].label);
+      g.innerHTML = withIcon(SCOPE[t.scope].icon, SCOPE[t.scope].label);
       tabs.appendChild(g);
     }
-    lastScope = f.scope;
+    lastScope = t.scope;
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'tab ' + SCOPE[f.scope].cls;
     b.setAttribute('role', 'tab');
-    b.dataset.key = fileKey(f);
-    b.dataset.scope = f.scope;
-    b.title = titleOf(f) + (f.description ? ': ' + f.description : '') + '  (' + SCOPE[f.scope].label + (i < 9 ? ', key ' + (i + 1) : '') + ')' +
-      (f.perPlayer ? '\n' + PER_PLAYER_HINT + (S.isHost ? '. Pick whose copy above the page.' : '.') : '') +
-      '\nDrag to reorder.';
-    const look = S.look.has(fileKey(f));
-    const mark = look ? 'look' : S.isHost ? '' : seenState(f);
-    if (mark) b.title += '\n' + (mark === 'look' ? 'The referee asked you to look at this.' : mark === 'new' ? 'New: you haven\'t opened it yet.' : 'Updated since you last opened it.');
-    if (S.isHost && (isHidden(f) || isOnly(f))) {
-      b.title += '\n' + (isHidden(f) ? 'Hidden from players. ' : '') + 'Shown to ' + audienceText(f, S.players) + '.';
-      if (isHidden(f)) b.classList.add('hid');
-    }
-    const title = titleOf(f);
-    // Shrunk tabs show the start of the name, less a leading article, so
-    // "The Map" and "The Letter" don't both read "The".
-    const short = title.replace(/^(the|a|an)\s+/i, '');
-    b.innerHTML = (i < 9 ? '<span class="n" aria-hidden="true">' + (i + 1) + '</span>' : '') +
-      (f.kind !== 'html' ? ic(f.combined ? 'combined' : 'kind-' + f.kind) : '') +
-      (f.perPlayer ? ic('player', 'per') : '') +
-      (S.isHost && isHidden(f) ? ic('hidden', 'vis') : S.isHost && isOnly(f) ? ic('only', 'vis') : '') +
-      '<span class="t">' + esc(title) + '</span><span class="ts" aria-hidden="true">' + esc(short) + '</span>' +
-      (S.isHost && isOnly(f) ? '<span class="aud">' + esc(audienceText(f, S.players)) + '</span>' : '') +
-      (mark ? '<span class="seen ' + mark + '" aria-hidden="true">' + (mark === 'look' ? 'look' : mark === 'new' ? 'new' : '') + '</span>' : '') +
-      '<span class="mg-vh">' + esc(tabWords(f, mark)) + '</span>';
+    drawTab(b, t, i);
     tabs.appendChild(b);
   });
 
@@ -313,11 +294,92 @@ function render() {
   let want = S.active;
   if (!want || !S.files.some((f) => fileKey(f) === want)) {
     const fromHash = decodeURIComponent(location.hash.slice(1));
-    want = S.files.some((f) => fileKey(f) === fromHash) ? fromHash : fileKey(S.files[0]);
+    const first = tabRow()[0];
+    want = S.files.some((f) => fileKey(f) === fromHash) ? fromHash : first ? rowKey(first) : fileKey(S.files[0]);
   }
   show(want, false);
   if (focusKey) { const t = document.querySelector('.tab[data-key="' + CSS.escape(focusKey) + '"]'); if (t) t.focus(); }
 }
+
+// A mark for a page: the referee pointed at it, or (players) new or updated here.
+const markOf = (f) => S.look.has(fileKey(f)) ? 'look' : S.isHost ? '' : seenState(f);
+// All Books shows the most pressing of its books' marks.
+const groupMark = (g) => ['look', 'new', 'updated'].find((m) => g.books.some((f) => markOf(f) === m)) || '';
+const MARK_TEXT = { look: 'The referee asked you to look at this.', new: 'New: you haven\'t opened it yet.', updated: 'Updated since you last opened it.' };
+const markHtml = (mark) => mark ? '<span class="seen ' + mark + '" aria-hidden="true">' + (mark === 'look' ? 'look' : mark === 'new' ? 'new' : '') + '</span>' : '';
+
+// drawTab fills in a tab of the row: a page, or All Books (t.books).
+function drawTab(b, t, i) {
+  const num = i < 9 ? '<span class="n" aria-hidden="true">' + (i + 1) + '</span>' : '';
+  b.className = 'tab ' + SCOPE[t.scope].cls;
+  b.dataset.key = rowKey(t);
+  b.dataset.scope = t.scope;
+  if (t.books) {
+    const n = t.books.filter((f) => !f.combined).length, mark = groupMark(t);
+    b.title = 'All Books: ' + n + ' book' + (n === 1 ? '' : 's') + ', each a tab in the strip above the page' + (i < 9 ? ' (key ' + (i + 1) + ')' : '') +
+      (mark ? '\n' + (mark === 'look' ? 'The referee asked you to look at one of them.' : mark === 'new' ? 'New: a book you haven\'t opened yet.' : 'A book was updated since you last opened it.') : '') + '\nDrag to reorder.';
+    b.innerHTML = num + ic('kind-book') + '<span class="t">All Books</span><span class="ts" aria-hidden="true">Books</span>' + markHtml(mark) +
+      '<span class="mg-vh">, ' + n + ' book' + (n === 1 ? '' : 's') + (mark === 'new' ? ', new' : mark === 'updated' ? ', updated' : mark === 'look' ? ', the referee asked you to look' : '') + '</span>';
+    return;
+  }
+  const f = t;
+  b.title = titleOf(f) + (f.description ? ': ' + f.description : '') + '  (' + SCOPE[f.scope].label + (i < 9 ? ', key ' + (i + 1) : '') + ')' +
+    (f.perPlayer ? '\n' + PER_PLAYER_HINT + (S.isHost ? '. Pick whose copy above the page.' : '.') : '') +
+    '\nDrag to reorder.';
+  const mark = markOf(f);
+  if (mark) b.title += '\n' + MARK_TEXT[mark];
+  if (S.isHost && (isHidden(f) || isOnly(f))) {
+    b.title += '\n' + (isHidden(f) ? 'Hidden from players. ' : '') + 'Shown to ' + audienceText(f, S.players) + '.';
+    if (isHidden(f)) b.classList.add('hid');
+  }
+  const title = titleOf(f);
+  // Shrunk tabs show the start of the name, less a leading article, so
+  // "The Map" and "The Letter" don't both read "The".
+  const short = title.replace(/^(the|a|an)\s+/i, '');
+  b.innerHTML = num + badges(f) +
+    '<span class="t">' + esc(title) + '</span><span class="ts" aria-hidden="true">' + esc(short) + '</span>' +
+    (S.isHost && isOnly(f) ? '<span class="aud">' + esc(audienceText(f, S.players)) + '</span>' : '') +
+    markHtml(mark) + '<span class="mg-vh">' + esc(tabWords(f, mark)) + '</span>';
+}
+// The icons before a page's name: its kind, per player, hidden or only some.
+const badges = (f) => (f.kind !== 'html' ? ic(f.combined ? 'combined' : 'kind-' + f.kind) : '') +
+  (f.perPlayer ? ic('player', 'per') : '') +
+  (S.isHost && isHidden(f) ? ic('hidden', 'vis') : S.isHost && isOnly(f) ? ic('only', 'vis') : '');
+
+// The strip of books above the page while one is open: a sub-tab each, in
+// tab order ("all books", the combined view, first). Like whose copy.
+function renderBooks(f) {
+  const el = $('books');
+  const g = f && f.kind === 'book' ? bookGroup() : null;
+  el.hidden = !g;
+  if (!g) { el.textContent = ''; return; }
+  el.innerHTML = '<span class="pick-label">' + withIcon('kind-book', 'books') + '</span>' + g.books.map((x) => {
+    const k = fileKey(x), on = x === f, mark = markOf(x);
+    const title = x.combined ? x.description : titleOf(x) + (x.description ? ': ' + x.description : '') + (S.isHost && isHidden(x) ? '\nHidden from players.' : '') +
+      (S.isHost && isOnly(x) ? '\nShown to ' + audienceText(x, S.players) + '.' : '') + (mark ? '\n' + MARK_TEXT[mark] : '');
+    return '<button type="button" class="pick-btn ' + SCOPE[x.scope].cls + (S.isHost && isHidden(x) ? ' hid' : '') + '" role="tab" data-book="' + esc(k) + '" aria-selected="' + on + '" tabindex="' + (on ? 0 : -1) + '" title="' + esc(title) + '">' +
+      badges(x) + '<span>' + esc(titleOf(x)) + '</span>' + markHtml(mark) +
+      '<span class="mg-vh">' + esc(tabWords(x, mark)) + '</span></button>';
+  }).join('');
+  const on = el.querySelector('[aria-selected="true"]');
+  if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+$('books').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-book]');
+  if (b) show(b.dataset.book);
+});
+// Arrow keys move along the strip, like the tabs.
+$('books').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const all = Array.from($('books').querySelectorAll('[data-book]'));
+  const i = all.indexOf(document.activeElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const n = all[(i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length];
+  show(n.dataset.book);
+  const again = $('books').querySelector('[data-book="' + CSS.escape(n.dataset.book) + '"]');
+  if (again) again.focus();
+});
 
 // tabWords is what a screen reader hears after a tab's name: its kind and
 // marks, which sighted players get from icons.
@@ -372,9 +434,18 @@ $('viewAsBtn').addEventListener('click', () => popMenu($('viewAsBtn'), [
 $('previewStrip').addEventListener('click', (e) => { if (e.target.closest('[data-stop-preview]')) setViewAs(null); });
 
 function show(key, focusTab) {
+  // All Books opens the book last open under it here, or its first.
+  if (key === BOOKS) {
+    const g = bookGroup();
+    if (!g) return;
+    let last = '';
+    try { last = localStorage.getItem(bookKey()) || ''; } catch (e) {}
+    key = fileKey(g.books.find((x) => fileKey(x) === last) || g.books[0]);
+  }
   const f = S.files.find((x) => fileKey(x) === key);
   if (!f) return;
   S.active = key;
+  if (f.kind === 'book') try { localStorage.setItem(bookKey(), key); } catch (e) {}
   setUrl();
   drawPoint(f);
   const who = copyFor(f);
@@ -412,9 +483,14 @@ function show(key, focusTab) {
   S.frames.forEach((fr, k) => { fr.hidden = k !== fk; });
   $('who').hidden = !!fk;
   if (!fk) renderAsk(f);
+  renderBooks(f);
+  // All Books: its mark follows the book just opened.
+  const row = tabRow(), gi = row.findIndex((t) => t.books), gt = document.querySelector('.tab[data-key="' + BOOKS + '"]');
+  if (f.kind === 'book' && gi >= 0 && gt) drawTab(gt, row[gi], gi);
+  const tabKey = f.kind === 'book' ? BOOKS : key;
   let on = null;
   document.querySelectorAll('.tab').forEach((b) => {
-    const is = b.dataset.key === key;
+    const is = b.dataset.key === tabKey;
     b.setAttribute('aria-selected', is ? 'true' : 'false');
     b.tabIndex = is ? 0 : -1; // roving focus: arrow keys move within the tab list
     if (is) on = b;
@@ -457,10 +533,11 @@ async function campaignMenu() {
 }
 
 function step(delta) {
-  const list = visibleFiles();
-  const i = list.findIndex((f) => fileKey(f) === S.active);
+  const list = tabRow();
+  const f = activeFile();
+  const i = list.findIndex((t) => t.books ? t.books.includes(f) : t === f);
   if (i < 0 || !list.length) return;
-  show(fileKey(list[(i + delta + list.length) % list.length]), true);
+  show(rowKey(list[(i + delta + list.length) % list.length]), true);
 }
 
 // ---- connection state ----------------------------------------------------------
@@ -502,10 +579,11 @@ function updateSync() {
 // kept and sent once it reconnects. When the server is gone, the status
 // says so for every page at once instead.
 function markTabs() {
+  const g = bookGroup();
   document.querySelectorAll('#tabs .tab[data-key]').forEach((t) => {
-    const key = t.dataset.key;
+    const keys = t.dataset.key === BOOKS ? (g ? g.books.map(fileKey) : []) : [t.dataset.key];
     let off = false;
-    if (S.serverUp) S.status.forEach((st, k) => { if (st === 'offline' && (k === key || k.startsWith(key + '#'))) off = true; });
+    if (S.serverUp) S.status.forEach((st, k) => { if (st === 'offline' && keys.some((key) => k === key || k.startsWith(key + '#'))) off = true; });
     let m = t.querySelector('.offmark');
     if (off && !m) {
       m = document.createElement('span');
@@ -698,7 +776,7 @@ document.addEventListener('keydown', (e) => {
   if (k === '/') { e.preventDefault(); jump(); return; }
   if (k === 'f') { setFull(!document.body.classList.contains('mg-full')); }
   else if (k === 'Escape' && document.body.classList.contains('mg-full')) { setFull(false); }
-  else if (/^[1-9]$/.test(k) && visibleFiles()[+k - 1]) { show(fileKey(visibleFiles()[+k - 1]), true); }
+  else if (/^[1-9]$/.test(k) && tabRow()[+k - 1]) { show(rowKey(tabRow()[+k - 1]), true); }
   else if (k === 't' && allTags(S.files).length) { filterOverlay(); }
   else if (k === '[') { step(-1); }
   else if (k === ']') { step(1); }
